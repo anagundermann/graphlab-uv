@@ -154,6 +154,19 @@ def agregar_etiquetas_contextuales(elementos):
     return elementos
 
 
+def secuencia_tramo_atajo(tramo):
+    """Mostrar visitas interiores omitidas sin eliminar nodos del grafo."""
+    partes = []
+    for i, vertice in enumerate(tramo):
+        if i:
+            partes.append(html.Span("→", className="gl-da-flecha"))
+        clase = "gl-da-vertice-chip"
+        if 0 < i < len(tramo) - 1:
+            clase += " gl-da-atajo-omitido"
+        partes.append(html.Span(vertice, className=clase))
+    return html.Div(partes, className="gl-da-secuencia-vertices")
+
+
 def construir_elementos(paso, datos, animacion=0):
     """Grafo con posiciones fijas y transformacion estrictamente progresiva."""
     etapa_actual = datos["pasos"][paso]
@@ -173,6 +186,7 @@ def construir_elementos(paso, datos, animacion=0):
                 "id": v,
                 "label": v,
                 "estado": "actual" if v == actual else "normal",
+                "origen": "si" if v == datos["inicio"] else "no",
             },
             "position": POSICIONES[v].copy(),
         }
@@ -233,7 +247,10 @@ def construir_elementos(paso, datos, animacion=0):
                 tipo="Árbol de referencia",
             )
 
-        for i, segmento in enumerate(segmentos_tras_atajos(datos, avance), start=1):
+        # El atajo del paso actual ya esta aplicado: un paso, un estado estable.
+        segmentos = segmentos_tras_atajos(datos, avance)
+
+        for i, segmento in enumerate(segmentos, start=1):
             u_real = segmento["origen"]
             v_real = segmento["destino"]
             if segmento["tipo"] == "atajo":
@@ -276,7 +293,9 @@ def construir_elementos(paso, datos, animacion=0):
                 u,
                 v,
                 PESOS[frozenset((u, v))],
-                "circuito_actual" if i == cantidad - 1 else "circuito",
+                "circuito_actual"
+                if i == cantidad - 1 and animacion == cantidad
+                else "circuito",
                 tipo="Ciclo hamiltoniano",
             )
 
@@ -305,7 +324,14 @@ ESTILO_GRAFO = [
         "style": {
             "background-color": "#186c83",
             "border-width": 4,
-            "border-color": "#a9d7dd",
+            "border-color": "#e17f8d",
+        },
+    },
+    {
+        "selector": 'node[origen = "si"]',
+        "style": {
+            "border-width": 6,
+            "border-color": "#86e4ee",
         },
     },
     {
@@ -410,10 +436,14 @@ ESTILO_GRAFO = [
     {
         "selector": 'edge[estado = "atajo_actual"]',
         "style": {
+            "curve-style": "straight",
             "line-color": "#6860a5",
             "width": 6.5,
             "opacity": 1,
             "line-style": "dashed",
+            "target-arrow-shape": "triangle",
+            "target-arrow-color": "#6860a5",
+            "arrow-scale": 1.05,
         },
     },
     {
@@ -427,6 +457,7 @@ ESTILO_GRAFO = [
     {
         "selector": 'edge[estado = "circuito_actual"]',
         "style": {
+            "curve-style": "straight",
             "line-color": "#275b7c",
             "width": 6.5,
             "opacity": 1,
@@ -458,21 +489,31 @@ ESTILO_PESOS = [
 ]
 
 
-def secuencia_vertices(vertices, visitados=None, cerrar=False):
-    """Chips de una caminata: las visitas repetidas se tachan solo al comparar."""
+def secuencia_vertices(
+    vertices, visitados=None, cerrar=False, clase_repetida="gl-da-repetido"
+):
+    """Mostrar visitas repetidas con el estilo correspondiente."""
     partes = []
     vistos = set()
+
     for i, v in enumerate(vertices):
         repetido = (
             visitados is not None
             and v in vistos
             and not (cerrar and i == len(vertices) - 1)
         )
-        clase = "gl-da-vertice-chip" + (" gl-da-repetido" if repetido else "")
+
+        clase = "gl-da-vertice-chip"
+
+        if repetido:
+            clase += f" {clase_repetida}"
+
         if i:
             partes.append(html.Span("→", className="gl-da-flecha"))
+
         partes.append(html.Span(v, className=clase))
         vistos.add(v)
+
     return html.Div(partes, className="gl-da-secuencia-vertices")
 
 
@@ -624,10 +665,17 @@ def crear_panel_estado(paso, datos, animacion=0):
 
     elif etapa == "atajo":
         atajo = datos["atajos"][avance - 1]
+        # El paso y el visor de codigo representan el mismo atajo ya aplicado.
         segmentos = segmentos_tras_atajos(datos, avance)
         ahorro = sum(a["ahorro"] for a in datos["atajos"][:avance])
         costo_vigente = sum(segmento["peso"] for segmento in segmentos)
         recorrido_vigente = [datos["inicio"]] + [s["destino"] for s in segmentos]
+        omitidos = atajo["omitidos"]
+        texto_omitidos = (
+            f"Se omite la visita intermedia a {omitidos[0]}."
+            if len(omitidos) == 1
+            else "Se omiten las visitas intermedias: " + " → ".join(omitidos) + "."
+        )
         partes.extend(
             [
                 html.Div(
@@ -639,7 +687,8 @@ def crear_panel_estado(paso, datos, animacion=0):
                     className="gl-da-metricas",
                 ),
                 html.H4("Tramo que sustituimos", className="gl-da-seccion-titulo"),
-                secuencia_vertices(atajo["tramo"]),
+                secuencia_tramo_atajo(atajo["tramo"]),
+                html.P(texto_omitidos, className="gl-da-nota-estado"),
                 html.Div(
                     [
                         html.Div(
@@ -665,7 +714,12 @@ def crear_panel_estado(paso, datos, animacion=0):
                     className="gl-da-calculo",
                 ),
                 html.H4("Recorrido vigente", className="gl-da-seccion-titulo"),
-                secuencia_vertices(recorrido_vigente),
+                secuencia_vertices(
+                    recorrido_vigente,
+                    visitados=True,
+                    cerrar=True,
+                    clase_repetida="gl-da-atajo-omitido",
+                ),
                 html.P(
                     f"Costo: {PESO_DOBLE} − {ahorro} = {costo_vigente}. "
                     "Los tramos pendientes aún no se sustituyen.",
@@ -770,17 +824,26 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
             ),
             html.Div(
                 [
+                    html.Span("ALGORITMO DE APROXIMACIÓN", className="gl-da-eyebrow"),
                     html.Div(
                         [
-                            html.Span(
-                                "ALGORITMO DE APROXIMACIÓN", className="gl-da-eyebrow"
-                            ),
                             html.H2("Doble árbol · 2-TSP"),
                             html.P(
                                 "Del árbol mínimo a un ciclo hamiltoniano mediante "
                                 "duplicación, recorrido euleriano y atajos."
                             ),
-                        ]
+                        ],
+                        className="gl-da-intro-fila",
+                    ),
+                ],
+                className="gl-da-intro",
+            ),
+            html.Div(
+                [
+                    html.Div(
+                        crear_etapas(datos["pasos"][paso_inicial]["etapa"]),
+                        id="doble-etapas",
+                        className="gl-da-etapas",
                     ),
                     html.Div(
                         [
@@ -801,155 +864,195 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                         className="gl-da-etiquetas",
                     ),
                 ],
-                className="gl-da-intro",
-            ),
-            html.Div(
-                crear_etapas(datos["pasos"][paso_inicial]["etapa"]),
-                id="doble-etapas",
-                className="gl-da-etapas",
+                className="gl-da-barra-contexto",
             ),
             html.Div(
                 [
-                    html.Section(
+                    html.Div(
                         [
                             html.Div(
                                 [
                                     html.Div(
                                         [
-                                            html.H3("Transformación del grafo"),
-                                            html.P(
-                                                "Las posiciones de los vértices no cambian."
-                                            ),
-                                        ]
-                                    ),
-                                    html.Div(
-                                        [
-                                            dbc.Checklist(
-                                                id="doble-mostrar-pesos",
-                                                options=[
-                                                    {
-                                                        "label": "Mostrar pesos",
-                                                        "value": "mostrar",
-                                                    }
-                                                ],
-                                                value=[],
-                                                switch=True,
-                                                className="gl-da-switch-pesos",
+                                            html.Strong(
+                                                "Tu decisión",
+                                                className="gl-da-decision-distintivo",
                                             ),
                                             html.Div(
                                                 [
-                                                    html.Label(
-                                                        "Vértice inicial",
-                                                        htmlFor="doble-inicio",
+                                                    html.Span(
+                                                        "Elige el vértice inicial:",
+                                                        className="gl-da-decision-pregunta",
                                                     ),
-                                                    dcc.Dropdown(
-                                                        id="doble-inicio",
-                                                        options=[
-                                                            {"label": v, "value": v}
-                                                            for v in VERTICES
-                                                        ],
-                                                        value=inicio_inicial,
-                                                        searchable=False,
-                                                        clearable=False,
+                                                    html.Div(
+                                                        dcc.RadioItems(
+                                                            id="doble-inicio",
+                                                            options=[
+                                                                {"label": v, "value": v}
+                                                                for v in VERTICES
+                                                            ],
+                                                            value=inicio_inicial,
+                                                            className="gl-da-decision-opciones",
+                                                            labelStyle={
+                                                                "display": "inline-flex",
+                                                                "alignItems": "center",
+                                                                "justifyContent": "center",
+                                                            },
+                                                        ),
+                                                        role="group",
+                                                        **{
+                                                            "aria-label": "Elige el vértice inicial"
+                                                        },
                                                     ),
                                                 ],
-                                                className="gl-da-selector",
+                                                className="gl-da-decision-seleccion",
                                             ),
                                         ],
-                                        className="gl-da-opciones-grafo",
+                                        className="gl-da-decision-fila",
+                                    ),
+                                    html.P(
+                                        [
+                                            html.Span(
+                                                "ⓘ",
+                                                className="gl-da-decision-info",
+                                                **{"aria-hidden": "true"},
+                                            ),
+                                            "El AGM no cambia. Tu elección puede modificar el recorrido "
+                                            "euleriano y el costo del ciclo final.",
+                                        ],
+                                        className="gl-da-decision-ayuda",
                                     ),
                                 ],
-                                className="gl-da-grafo-cabecera",
+                                className="gl-da-decision",
                             ),
-                            html.Div(
-                                [
-                                    cyto.Cytoscape(
-                                        id="doble-grafo",
-                                        layout={
-                                            "name": "preset",
-                                            "fit": True,
-                                            "padding": 40,
-                                        },
-                                        elements=construir_elementos(
-                                            paso_inicial, datos
-                                        ),
-                                        stylesheet=ESTILO_GRAFO,
-                                        style={"width": "100%", "height": "410px"},
-                                        className="gl-da-grafo",
-                                        autoungrabify=True,
-                                        clearOnUnhover=True,
-                                    ),
-                                    html.Div(
-                                        id="doble-tooltip-arista",
-                                        className="gl-da-tooltip-arista",
-                                    ),
-                                ],
-                                className="gl-da-grafo-marco",
-                            ),
-                            html.Div(
-                                crear_leyenda(datos["pasos"][paso_inicial]["etapa"]),
-                                id="doble-leyenda",
-                                className="gl-da-leyenda",
-                            ),
-                            html.Div(
+                            html.Section(
                                 [
                                     html.Div(
                                         [
-                                            html.Strong(
-                                                f"Paso {paso_inicial} de {ultimo}",
-                                                id="doble-contador",
+                                            html.Div(
+                                                [
+                                                    html.H3("Transformación del grafo"),
+                                                    html.P(
+                                                        "Las posiciones de los vértices no cambian."
+                                                    ),
+                                                ]
                                             ),
                                             html.Div(
-                                                html.Div(
-                                                    id="doble-progreso",
-                                                    className="gl-da-progreso-valor",
-                                                    style={
-                                                        "width": f"{100 * paso_inicial / ultimo:.1f}%"
-                                                    },
-                                                ),
-                                                className="gl-da-progreso-pista",
+                                                [
+                                                    dbc.Checklist(
+                                                        id="doble-mostrar-pesos",
+                                                        options=[
+                                                            {
+                                                                "label": "Mostrar pesos",
+                                                                "value": "mostrar",
+                                                            }
+                                                        ],
+                                                        value=[],
+                                                        switch=True,
+                                                        className="gl-da-switch-pesos",
+                                                    ),
+                                                ],
+                                                className="gl-da-opciones-grafo",
                                             ),
                                         ],
-                                        className="gl-da-avance",
+                                        className="gl-da-grafo-cabecera",
                                     ),
                                     html.Div(
                                         [
-                                            dbc.Button(
-                                                "← Anterior",
-                                                id="doble-anterior",
-                                                n_clicks=0,
-                                                color="outline-secondary",
-                                                disabled=(paso_inicial == 0),
+                                            cyto.Cytoscape(
+                                                id="doble-grafo",
+                                                layout={
+                                                    "name": "preset",
+                                                    "fit": True,
+                                                    "padding": 40,
+                                                },
+                                                elements=construir_elementos(
+                                                    paso_inicial, datos
+                                                ),
+                                                stylesheet=ESTILO_GRAFO,
+                                                style={"width": "100%"},
+                                                className="gl-da-grafo",
+                                                autoungrabify=True,
+                                                clearOnUnhover=True,
                                             ),
-                                            dbc.Button(
-                                                "→ Siguiente",
-                                                id="doble-siguiente",
-                                                n_clicks=0,
-                                                color="primary",
-                                                disabled=(paso_inicial == ultimo),
-                                            ),
-                                            dbc.Button(
-                                                "↻ Reiniciar",
-                                                id="doble-reiniciar",
-                                                n_clicks=0,
-                                                color="outline-secondary",
-                                            ),
-                                            dbc.Button(
-                                                "▶ Reproducir ciclo",
-                                                id="doble-reproducir",
-                                                n_clicks=0,
-                                                color="outline-primary",
-                                                disabled=True,
-                                                style={"display": "none"},
+                                            html.Div(
+                                                id="doble-tooltip-arista",
+                                                className="gl-da-tooltip-arista",
                                             ),
                                         ],
-                                        className="gl-da-botones",
+                                        className="gl-da-grafo-marco",
+                                    ),
+                                    html.Div(
+                                        crear_leyenda(
+                                            datos["pasos"][paso_inicial]["etapa"]
+                                        ),
+                                        id="doble-leyenda",
+                                        className="gl-da-leyenda",
+                                    ),
+                                    html.Div(
+                                        [
+                                            html.Div(
+                                                [
+                                                    html.Strong(
+                                                        f"Paso {paso_inicial} de {ultimo}",
+                                                        id="doble-contador",
+                                                    ),
+                                                    html.Div(
+                                                        html.Div(
+                                                            id="doble-progreso",
+                                                            className="gl-da-progreso-valor",
+                                                            style={
+                                                                "width": f"{100 * paso_inicial / ultimo:.1f}%"
+                                                            },
+                                                        ),
+                                                        className="gl-da-progreso-pista",
+                                                    ),
+                                                ],
+                                                className="gl-da-avance",
+                                            ),
+                                            html.Div(
+                                                [
+                                                    dbc.Button(
+                                                        "← Anterior",
+                                                        id="doble-anterior",
+                                                        n_clicks=0,
+                                                        color="outline-secondary",
+                                                        disabled=(paso_inicial == 0),
+                                                    ),
+                                                    dbc.Button(
+                                                        "→ Siguiente",
+                                                        id="doble-siguiente",
+                                                        n_clicks=0,
+                                                        color="primary",
+                                                        disabled=(
+                                                            paso_inicial == ultimo
+                                                        ),
+                                                    ),
+                                                    dbc.Button(
+                                                        "↻ Reiniciar",
+                                                        id="doble-reiniciar",
+                                                        n_clicks=0,
+                                                        color="outline-secondary",
+                                                    ),
+                                                    dbc.Button(
+                                                        "▶ Reproducir ciclo",
+                                                        id="doble-reproducir",
+                                                        n_clicks=0,
+                                                        color="outline-primary",
+                                                        disabled=True,
+                                                        style={"display": "none"},
+                                                    ),
+                                                ],
+                                                className="gl-da-botones",
+                                            ),
+                                        ],
+                                        className="gl-da-controles",
                                     ),
                                 ],
-                                className="gl-da-controles",
+                                className="gl-da-tarjeta gl-da-panel-grafo",
                             ),
                         ],
-                        className="gl-da-tarjeta gl-da-panel-grafo",
+                        className="gl-da-columna-grafo",
                     ),
                     html.Aside(
                         crear_panel_estado(paso_inicial, datos),
@@ -1013,7 +1116,7 @@ def registrar_callbacks(app):
         total_aristas = len(datos["circuito"]) - 1
         paso = max(0, min(ultimo, paso if isinstance(paso, int) else 0))
         animacion = max(
-            0, min(total_aristas, animacion if isinstance(animacion, int) else 0)
+            0, min(total_aristas + 1, animacion if isinstance(animacion, int) else 0)
         )
         activador = ctx.triggered_id
 
@@ -1031,11 +1134,10 @@ def registrar_callbacks(app):
         elif activador == "doble-reproducir" and reproducir and paso == ultimo:
             animacion = 0
         elif activador == "doble-intervalo" and n_intervalos and paso == ultimo:
-            animacion = min(total_aristas, animacion + 1)
-
+            animacion = min(total_aristas + 1, animacion + 1)
         etapa = datos["pasos"][paso]["etapa"]
         en_final = paso == ultimo
-        animar = en_final and animacion < total_aristas
+        animar = en_final and animacion < total_aristas + 1
         return (
             paso,
             inicio,

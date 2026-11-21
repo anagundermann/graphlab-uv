@@ -24,8 +24,7 @@ def crear_pagina(algoritmo="kruskal"):
                             ),
                             html.H2("Código Python de los algoritmos"),
                             html.P(
-                                "El archivo original completo, coloreado como en un editor. "
-                                "Las líneas iluminadas corresponden al paso de ejecución seleccionado."
+                                "Las líneas destacadas corresponden al paso de ejecución seleccionado."
                             ),
                         ]
                     ),
