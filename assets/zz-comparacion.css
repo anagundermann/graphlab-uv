@@ -78,21 +78,69 @@
 }
 
 .pagina-comparacion .gl-cm-origen {
-    width: 142px;
-    flex: 0 0 142px;
+    flex: 0 0 auto;
+    min-width: 0;
 }
 
-.pagina-comparacion .gl-cm-origen label {
+.pagina-comparacion .gl-cm-origen-etiqueta {
     display: block;
     font-size: .74rem;
     font-weight: 660;
-    margin-bottom: 4px;
+    margin-bottom: 5px;
     color: #526d82;
 }
 
-.pagina-comparacion .gl-cm-origen .Select-control {
-    border-color: #cbd9e3;
-    border-radius: 9px;
+.pagina-comparacion .gl-cm-origen-opciones {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 4px;
+}
+
+.pagina-comparacion .gl-cm-origen-opciones label {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 29px;
+    width: 29px;
+    height: 29px;
+    padding: 0;
+    margin: 0;
+    border: 1px solid #adc6d7;
+    border-radius: 50%;
+    background: #ffffff;
+    color: #23455c;
+    font-size: .78rem;
+    font-weight: 740;
+    line-height: 1;
+    text-align: center;
+    box-sizing: border-box;
+    cursor: pointer;
+    transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.pagina-comparacion .gl-cm-origen-opciones input[type="radio"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+
+.pagina-comparacion .gl-cm-origen-opciones label:hover {
+    border-color: #3188b5;
+    background: #e0f3fc;
+}
+
+.pagina-comparacion .gl-cm-origen-opciones label:has(input:checked) {
+    background: #177b9e;
+    border-color: #177b9e;
+    color: #ffffff;
+}
+
+.pagina-comparacion .gl-cm-origen-opciones label:has(input:focus-visible) {
+    outline: 3px solid #85bfe0;
+    outline-offset: 2px;
 }
 
 .pagina-comparacion .gl-cm-filtro {
@@ -268,23 +316,29 @@
     margin: 0 5px 0 9px;
 }
 
-/* Tooltip discreto para aristas, coherente con Kruskal. */
+/* Consulta de pesos: misma tarjeta compacta que en los tres laboratorios. */
 .pagina-comparacion .gl-cm-tooltip {
+    /* AJUSTES EDITABLES: ancho, margen, separacion y titulo. */
+    --gl-tooltip-ancho: 135px;
+    --gl-tooltip-margen: 14px;
+    --gl-tooltip-columnas: 6px;
+    --gl-tooltip-titulo: .60rem;
+
     display: none;
     position: absolute;
-    top: 13px;
-    left: 13px;
+    bottom: var(--gl-tooltip-margen);
+    left: var(--gl-tooltip-margen);
     z-index: 4;
     pointer-events: none;
-    width: max-content;
-    min-width: 155px;
-    max-width: min(80%, 260px);
-    color: #f9fcfe;
-    background: rgba(31, 55, 74, .96);
-    border: 1px solid rgba(180, 211, 224, .26);
-    box-shadow: 0 9px 25px rgba(23, 45, 65, .20);
-    padding: 10px 12px;
-    border-radius: 10px;
+    width: var(--gl-tooltip-ancho);
+    max-width: calc(100% - var(--gl-tooltip-margen) - var(--gl-tooltip-margen));
+    box-sizing: border-box;
+    padding: 8px 11px 9px;
+    color: #f8fbfd;
+    background: rgba(31, 55, 74, .97);
+    border: 1px solid rgba(255, 255, 255, .17);
+    border-radius: 9px;
+    box-shadow: 0 8px 22px rgba(28, 51, 70, .17);
 }
 
 .pagina-comparacion .gl-cm-tooltip-visible {
@@ -305,39 +359,51 @@
 }
 
 .pagina-comparacion .gl-cm-tooltip-sobretitulo {
-    color: #b8d0dc;
-    letter-spacing: .08em;
+    display: block;
+    margin-bottom: 5px;
+    font-size: var(--gl-tooltip-titulo);
+    line-height: 1.23;
+    white-space: normal;
+    overflow-wrap: break-word;
+    text-wrap: balance;
     font-weight: 750;
-    font-size: .61rem;
+    letter-spacing: .06em;
+    color: #bbd1de;
 }
 
 .pagina-comparacion .gl-cm-tooltip-fila {
-    display: flex;
-    align-items: end;
-    justify-content: space-between;
-    gap: 26px;
-    margin-top: 4px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: var(--gl-tooltip-columnas);
+    align-items: center;
+    justify-content: stretch;
 }
 
 .pagina-comparacion .gl-cm-tooltip-arista {
-    font-size: 1.12rem;
-    font-weight: 760;
+    font-size: 1.02rem;
+    line-height: 1.15;
+    font-weight: 750;
+    white-space: nowrap;
 }
 
 .pagina-comparacion .gl-cm-tooltip-peso {
     display: flex;
     flex-direction: column;
-    align-items: end;
+    align-items: flex-end;
+    gap: 2px;
 }
 
 .pagina-comparacion .gl-cm-tooltip-etiqueta {
-    color: #b8d0dc;
-    font-size: .66rem;
+    font-size: .60rem;
+    line-height: 1;
+    color: #bbd1de;
 }
 
 .pagina-comparacion .gl-cm-tooltip-valor {
+    font-size: 1.02rem;
+    line-height: 1.1;
     color: #a5e1d4;
-    font-size: 1.16rem;
+    font-weight: 750;
 }
 
 /* Resultado interpretado sin una seccion larga de texto. */

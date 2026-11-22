@@ -932,9 +932,6 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                                             html.Div(
                                                 [
                                                     html.H3("Transformación del grafo"),
-                                                    html.P(
-                                                        "Las posiciones de los vértices no cambian."
-                                                    ),
                                                 ]
                                             ),
                                             html.Div(

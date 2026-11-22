@@ -29,7 +29,7 @@
 }
 
 .graphlab-app:has(.pagina-doble-arbol) .graphlab-contenido {
-    padding-top: 4px;
+    padding-top: 12px;
     padding-bottom: 18px;
 }
 
@@ -328,7 +328,7 @@
     gap: 8px 16px;
     color: #7c8c9b;
     font-size: .76rem;
-    margin-top: 10px;
+    margin-top: 6px;
 }
 
 .pagina-doble-arbol .gl-da-leyenda>span {
@@ -378,7 +378,7 @@
 /* Controles integrados bajo el grafo, sin scroll para localizarlos. */
 .pagina-doble-arbol .gl-da-controles {
     border-top: 1px solid #e6edf2;
-    padding-top: 13px;
+    padding-top: 7px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -647,19 +647,29 @@
     font-size: .75rem;
 }
 
-/* Tarjeta de hover, identica en lenguaje a Kruskal, con distincion de copias. */
+/* Tarjeta de peso: posicion inferior izquierda y cuatro ajustes editables. */
 .pagina-doble-arbol .gl-da-tooltip-arista {
+    /* AJUSTES EDITABLES: cambia solo estos cuatro valores. */
+    --gl-tooltip-ancho: 135px;
+    /* Ancho total de la tarjeta */
+    --gl-tooltip-margen: 14px;
+    /* Distancia a izquierda y abajo */
+    --gl-tooltip-columnas: 30px;
+    /* Separacion entre arista y peso */
+    --gl-tooltip-titulo: .60rem;
+    /* Tamano del encabezado */
     position: absolute;
-    top: 14px;
-    left: 14px;
+    bottom: var(--gl-tooltip-margen);
+    left: var(--gl-tooltip-margen);
     z-index: 5;
-    min-width: 152px;
-    max-width: calc(100% - 28px);
-    padding: 10px 13px 11px;
+    width: var(--gl-tooltip-ancho);
+    max-width: calc(100% - var(--gl-tooltip-margen) - var(--gl-tooltip-margen));
+    box-sizing: border-box;
+    padding: 8px 11px 9px;
     color: #f8fbfd;
     background: rgba(31, 55, 74, .97);
     border: 1px solid rgba(255, 255, 255, .17);
-    border-radius: 10px;
+    border-radius: 9px;
     box-shadow: 0 8px 22px rgba(28, 51, 70, .17);
     pointer-events: none;
     opacity: 0;
@@ -676,24 +686,30 @@
 
 .pagina-doble-arbol .gl-da-tooltip-titulo {
     display: block;
-    margin-bottom: 6px;
-    font-size: .63rem;
-    line-height: 1.1;
+    margin-bottom: 5px;
+    font-size: var(--gl-tooltip-titulo);
+    line-height: 1.23;
+    white-space: normal;
+    overflow-wrap: break-word;
+    text-wrap: balance;
     font-weight: 750;
-    letter-spacing: .1em;
+    letter-spacing: .06em;
     color: #bbd1de;
 }
 
+
+
 .pagina-doble-arbol .gl-da-tooltip-fila {
-    display: flex;
-    gap: 19px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 6px;
     align-items: center;
-    justify-content: space-between;
+    justify-content: stretch;
 }
 
 .pagina-doble-arbol .gl-da-tooltip-extremos {
-    font-size: 1.18rem;
-    line-height: 1.2;
+    font-size: 1.02rem;
+    line-height: 1.15;
     font-weight: 750;
     white-space: nowrap;
 }
@@ -706,14 +722,14 @@
 }
 
 .pagina-doble-arbol .gl-da-tooltip-peso-label {
-    font-size: .65rem;
+    font-size: .60rem;
     line-height: 1;
     color: #bbd1de;
 }
 
 .pagina-doble-arbol .gl-da-tooltip-peso-valor {
-    font-size: 1.18rem;
-    line-height: 1.15;
+    font-size: 1.02rem;
+    line-height: 1.1;
     color: #a5e1d4;
     font-weight: 750;
 }

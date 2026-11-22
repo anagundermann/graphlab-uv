@@ -1,7 +1,7 @@
-/* GraphLab UV - Christofides / TSP metrico.
-   Alcance exclusivo: pagina-christofides. No modifica Kruskal ni Doble arbol. */
+/* GraphLab UV - Christofides / 2-TSP.
+   Alcance exclusivo: pagina-christofides. No modifica Kruskal ni otros labs. */
 
-/* La navegacion queda arriba, igual que en Kruskal y Doble arbol. */
+/* La navegacion queda arriba, con la misma escala compacta de Kruskal. */
 .graphlab-app:has(.pagina-christofides) .graphlab-encabezado {
     padding-top: 10px;
     padding-bottom: 10px;
@@ -41,11 +41,25 @@
 }
 
 .pagina-christofides .gl-ch-intro {
+    margin-bottom: 9px;
+}
+
+.pagina-christofides .gl-ch-intro-fila {
     display: flex;
-    align-items: end;
+    align-items: baseline;
     justify-content: space-between;
-    gap: 16px;
-    margin-bottom: 12px;
+    gap: 28px;
+    min-width: 0;
+}
+
+.pagina-christofides .gl-ch-intro-fila h2 {
+    flex: 0 0 auto;
+}
+
+.pagina-christofides .gl-ch-intro-fila p {
+    flex: 0 1 auto;
+    min-width: 0;
+    text-align: right;
 }
 
 .pagina-christofides .gl-ch-eyebrow {
@@ -69,9 +83,20 @@
     font-size: .89rem;
 }
 
+.pagina-christofides .gl-ch-barra-contexto {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    margin-bottom: 12px;
+}
+
 .pagina-christofides .gl-ch-etiquetas {
     display: flex;
+    align-items: center;
     gap: 7px;
+    flex: 0 0 auto;
     flex-wrap: wrap;
     justify-content: flex-end;
 }
@@ -90,9 +115,11 @@
 /* Las etapas no son pestanas: muestran progreso dentro del mismo algoritmo. */
 .pagina-christofides .gl-ch-etapas {
     display: flex;
+    align-items: center;
     gap: 6px;
+    flex: 0 1 auto;
     flex-wrap: wrap;
-    margin: 0 0 12px;
+    margin: 0;
 }
 
 .pagina-christofides .gl-ch-etapa {
@@ -129,6 +156,126 @@
     align-items: start;
 }
 
+.pagina-christofides .gl-ch-columna-grafo {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+/* Seleccion del origen: visible antes de comenzar la ejecucion. */
+.pagina-christofides .gl-ch-decision {
+    background: #edf7fd;
+    border: 1px solid #7bb7e5;
+    border-radius: 15px;
+    padding: 8px 16px 8px;
+    box-shadow: 0 4px 12px rgba(33, 80, 113, .055);
+    color: #173e5d;
+}
+
+.pagina-christofides .gl-ch-decision-fila {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.pagina-christofides .gl-ch-decision-distintivo {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 5px 10px;
+    background: #c4e5f5;
+    border-radius: 7px;
+    font-size: .82rem;
+    font-weight: 760;
+    color: #174666;
+}
+
+.pagina-christofides .gl-ch-decision-seleccion {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    border-left: 1px solid #c5dce8;
+    padding-left: 14px;
+    min-width: 0;
+}
+
+.pagina-christofides .gl-ch-decision-pregunta {
+    font-size: .82rem;
+    color: #173e5d;
+    font-weight: 740;
+    white-space: nowrap;
+}
+
+.pagina-christofides .gl-ch-decision-opciones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.pagina-christofides .gl-ch-decision-opciones label {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 29px;
+    width: 29px;
+    height: 29px;
+    padding: 0;
+    margin: 0;
+    border: 1px solid #adc6d7;
+    border-radius: 50%;
+    background: #ffffff;
+    color: #23455c;
+    font-size: .78rem;
+    font-weight: 740;
+    line-height: 1;
+    text-align: center;
+    box-sizing: border-box;
+    cursor: pointer;
+    transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.pagina-christofides .gl-ch-decision-opciones input[type="radio"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+
+.pagina-christofides .gl-ch-decision-opciones label:hover {
+    border-color: #3188b5;
+    background: #e0f3fc;
+}
+
+.pagina-christofides .gl-ch-decision-opciones label:has(input:checked) {
+    background: #177b9e;
+    border-color: #177b9e;
+    color: #ffffff;
+}
+
+.pagina-christofides .gl-ch-decision-opciones label:has(input:focus-visible) {
+    outline: 3px solid #85bfe0;
+    outline-offset: 2px;
+}
+
+.pagina-christofides .gl-ch-decision-ayuda {
+    margin: 4px 0 0 0;
+    color: #426c88;
+    font-size: .73rem;
+    line-height: 1.35;
+}
+
+.pagina-christofides .gl-ch-decision-info {
+    color: #2597c6;
+    margin-right: 6px;
+    font-size: .8rem;
+}
+
 .pagina-christofides .gl-ch-tarjeta {
     min-width: 0;
     background: #fff;
@@ -161,32 +308,6 @@
     color: #92a0ac;
 }
 
-.pagina-christofides .gl-ch-selector {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-}
-
-.pagina-christofides .gl-ch-selector label {
-    margin: 0;
-    font-size: .79rem;
-    font-weight: 650;
-    color: #5c7181;
-    white-space: nowrap;
-}
-
-.pagina-christofides .gl-ch-selector>div {
-    min-width: 90px;
-    width: 94px;
-}
-
-.pagina-christofides .gl-ch-selector .Select-control {
-    border: 1px solid #cfdae3;
-    border-radius: 8px;
-    background: #f9fbfc;
-}
-
 .pagina-christofides .gl-ch-grafo-marco {
     position: relative;
     margin-top: 9px;
@@ -197,7 +318,7 @@
     background: #f8fafc;
     border: 1px solid #edf1f5;
     border-radius: 13px;
-    height: clamp(330px, 44vh, 420px) !important;
+    height: clamp(290px, 35vh, 320px);
     overflow: hidden;
 }
 
@@ -207,7 +328,7 @@
     gap: 8px 16px;
     color: #7c8c9b;
     font-size: .76rem;
-    margin-top: 10px;
+    margin-top: 6px;
 }
 
 .pagina-christofides .gl-ch-leyenda>span {
@@ -257,7 +378,7 @@
 /* Controles integrados bajo el grafo, sin scroll para localizarlos. */
 .pagina-christofides .gl-ch-controles {
     border-top: 1px solid #e6edf2;
-    padding-top: 13px;
+    padding-top: 7px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -516,19 +637,29 @@
     font-size: .75rem;
 }
 
-/* Tarjeta de hover, identica en lenguaje a Kruskal, con distincion de copias. */
+/* Tarjeta de peso: posicion inferior izquierda y cuatro ajustes editables. */
 .pagina-christofides .gl-ch-tooltip-arista {
+    /* AJUSTES EDITABLES: cambia solo estos cuatro valores. */
+    --gl-tooltip-ancho: 135px;
+    /* Ancho total de la tarjeta */
+    --gl-tooltip-margen: 14px;
+    /* Distancia a izquierda y abajo */
+    --gl-tooltip-columnas: 30px;
+    /* Separacion entre arista y peso */
+    --gl-tooltip-titulo: .60rem;
+    /* Tamano del encabezado */
     position: absolute;
-    top: 14px;
-    left: 14px;
+    bottom: var(--gl-tooltip-margen);
+    left: var(--gl-tooltip-margen);
     z-index: 5;
-    min-width: 152px;
-    max-width: calc(100% - 28px);
-    padding: 10px 13px 11px;
+    width: var(--gl-tooltip-ancho);
+    max-width: calc(100% - var(--gl-tooltip-margen) - var(--gl-tooltip-margen));
+    box-sizing: border-box;
+    padding: 8px 11px 9px;
     color: #f8fbfd;
     background: rgba(31, 55, 74, .97);
     border: 1px solid rgba(255, 255, 255, .17);
-    border-radius: 10px;
+    border-radius: 9px;
     box-shadow: 0 8px 22px rgba(28, 51, 70, .17);
     pointer-events: none;
     opacity: 0;
@@ -536,6 +667,7 @@
     transform: translateY(5px);
     transition: opacity .14s ease, transform .14s ease, visibility .14s ease;
 }
+
 
 .pagina-christofides .gl-ch-tooltip-visible {
     opacity: 1;
@@ -545,24 +677,28 @@
 
 .pagina-christofides .gl-ch-tooltip-titulo {
     display: block;
-    margin-bottom: 6px;
-    font-size: .63rem;
-    line-height: 1.1;
+    margin-bottom: 5px;
+    font-size: var(--gl-tooltip-titulo);
+    line-height: 1.23;
+    white-space: normal;
+    overflow-wrap: break-word;
+    text-wrap: balance;
     font-weight: 750;
-    letter-spacing: .1em;
+    letter-spacing: .06em;
     color: #bbd1de;
 }
 
 .pagina-christofides .gl-ch-tooltip-fila {
-    display: flex;
-    gap: 19px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 6px;
     align-items: center;
-    justify-content: space-between;
+    justify-content: stretch;
 }
 
 .pagina-christofides .gl-ch-tooltip-extremos {
-    font-size: 1.18rem;
-    line-height: 1.2;
+    font-size: 1.02rem;
+    line-height: 1.15;
     font-weight: 750;
     white-space: nowrap;
 }
@@ -575,16 +711,28 @@
 }
 
 .pagina-christofides .gl-ch-tooltip-peso-label {
-    font-size: .65rem;
+    font-size: .60rem;
     line-height: 1;
     color: #bbd1de;
 }
 
 .pagina-christofides .gl-ch-tooltip-peso-valor {
-    font-size: 1.18rem;
-    line-height: 1.15;
+    font-size: 1.02rem;
+    line-height: 1.1;
     color: #a5e1d4;
     font-weight: 750;
+}
+
+@media (max-width: 1020px) {
+    .pagina-christofides .gl-ch-intro-fila {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 3px;
+    }
+
+    .pagina-christofides .gl-ch-intro-fila p {
+        text-align: left;
+    }
 }
 
 @media (max-width: 1150px) {
@@ -593,7 +741,7 @@
     }
 
     .pagina-christofides .gl-ch-etiquetas {
-        display: none;
+        justify-content: flex-start;
     }
 
     .pagina-christofides .gl-ch-metricas {
@@ -602,6 +750,11 @@
 }
 
 @media (max-width: 880px) {
+    .pagina-christofides .gl-ch-decision-seleccion {
+        border-left: none;
+        padding-left: 0;
+    }
+
     .pagina-christofides .gl-ch-distribucion {
         grid-template-columns: 1fr;
     }
@@ -611,11 +764,25 @@
     }
 
     .pagina-christofides .gl-ch-grafo {
-        height: clamp(290px, 52vw, 430px) !important;
+        height: clamp(290px, 52vw, 430px);
     }
 }
 
 @media (max-width: 540px) {
+
+    .pagina-christofides .gl-ch-decision {
+        padding: 11px;
+    }
+
+    .pagina-christofides .gl-ch-decision-fila {
+        gap: 8px;
+    }
+
+    .pagina-christofides .gl-ch-decision-opciones label {
+        flex-basis: 34px;
+        width: 34px;
+        height: 34px;
+    }
 
     .pagina-christofides .gl-ch-panel-grafo,
     .pagina-christofides .gl-ch-panel-estado {
@@ -714,6 +881,20 @@
     background: #eff2f4;
     border-color: #e0e7eb;
     text-decoration: line-through;
+}
+
+/* Las visitas interiores se omiten del recorrido, no del grafo.
+   El gris es deliberadamente legible y no tiene tachado en Atajos. */
+.pagina-christofides .gl-ch-atajo-omitido {
+    color: #8795a3;
+    background: #f0f2f4;
+    border-color: #cfd8df;
+    text-decoration: none;
+    font-weight: 550;
+}
+
+.pagina-christofides .gl-ch-nota-atajo {
+    margin: 7px 0 0;
 }
 
 .pagina-christofides .gl-ch-formula {

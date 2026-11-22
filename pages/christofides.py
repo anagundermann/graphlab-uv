@@ -190,7 +190,12 @@ def construir_elementos(paso, datos, candidato=None, animacion=0):
             condicion = "normal"
         elementos.append(
             {
-                "data": {"id": v, "label": v, "estado": condicion},
+                "data": {
+                    "id": v,
+                    "label": v,
+                    "estado": condicion,
+                    "origen": "si" if v == datos["inicio"] else "no",
+                },
                 "position": POSICIONES[v].copy(),
             }
         )
@@ -333,7 +338,7 @@ def construir_elementos(paso, datos, candidato=None, animacion=0):
                 u,
                 v,
                 PESOS[frozenset((u, v))],
-                "final-actual" if i == total - 1 else "final",
+                "final-actual" if i == total - 1 and animacion == total else "final",
                 tipo="Ciclo hamiltoniano",
             )
     return agregar_etiquetas_contextuales(elementos, etapa)
@@ -361,7 +366,7 @@ ESTILO_GRAFO = [
         "style": {
             "background-color": "#196d82",
             "border-width": 4,
-            "border-color": "#acd6dc",
+            "border-color": "#e17f8d",
         },
     },
     {
@@ -380,7 +385,14 @@ ESTILO_GRAFO = [
             "opacity": 0.32,
         },
     },
-    {"selector": "edge", "style": {"width": 3, "line-color": "#9fb3c1"}},
+    {
+        "selector": 'node[origen = "si"]',
+        "style": {"border-width": 6, "border-color": "#86e4ee"},
+    },
+    {
+        "selector": "edge",
+        "style": {"width": 3, "line-color": "#9fb3c1", "curve-style": "straight"},
+    },
     {
         "selector": 'edge[estado = "arbol"]',
         "style": {
@@ -494,15 +506,19 @@ ESTILO_GRAFO = [
         "selector": 'edge[estado = "atajo"]',
         "style": {
             "width": 5,
-            "line-color": "#7760a2",
+            "line-color": "#6860a5",
         },
     },
     {
         "selector": 'edge[estado = "atajo-actual"]',
         "style": {
+            "curve-style": "straight",
             "width": 6.5,
-            "line-color": "#7760a2",
+            "line-color": "#6860a5",
             "line-style": "dashed",
+            "target-arrow-shape": "triangle",
+            "target-arrow-color": "#6860a5",
+            "arrow-scale": 1.05,
         },
     },
     {
@@ -515,6 +531,7 @@ ESTILO_GRAFO = [
     {
         "selector": 'edge[estado = "final-actual"]',
         "style": {
+            "curve-style": "straight",
             "width": 6.5,
             "line-color": "#275b7c",
             "target-arrow-shape": "triangle",
@@ -574,22 +591,30 @@ def metrica(nombre, valor):
     )
 
 
-def secuencia(vertices, marcar_repetidos=False):
+def secuencia(vertices, marcar_repetidos=False, clase_repetida="gl-ch-repetido"):
+    """Mantener el orden de visitas y distinguir las pendientes de omitir."""
     usados = set()
     elementos = []
     for i, v in enumerate(vertices):
         if i:
             elementos.append(html.Span("→", className="gl-ch-flecha"))
         repetido = marcar_repetidos and v in usados and i != len(vertices) - 1
-        elementos.append(
-            html.Span(
-                v,
-                className=(
-                    "gl-ch-vertice gl-ch-repetido" if repetido else "gl-ch-vertice"
-                ),
-            )
-        )
+        clase = "gl-ch-vertice" + (f" {clase_repetida}" if repetido else "")
+        elementos.append(html.Span(v, className=clase))
         usados.add(v)
+    return html.Div(elementos, className="gl-ch-secuencia")
+
+
+def secuencia_tramo_atajo(tramo):
+    """Omitir visitas interiores en la representacion, nunca nodos del grafo."""
+    elementos = []
+    for i, vertice in enumerate(tramo):
+        if i:
+            elementos.append(html.Span("→", className="gl-ch-flecha"))
+        clase = "gl-ch-vertice"
+        if 0 < i < len(tramo) - 1:
+            clase += " gl-ch-atajo-omitido"
+        elementos.append(html.Span(vertice, className=clase))
     return html.Div(elementos, className="gl-ch-secuencia")
 
 
@@ -834,15 +859,20 @@ def panel_estado(paso, datos, candidato=None, animacion=0):
                 ),
                 html.Div(
                     [
-                        metrica("Visitas", len(datos["euler"])),
+                        metrica("Visitas en la lista", len(datos["euler"])),
                         metrica("Vértices distintos", len(VERTICES)),
+                        metrica(
+                            "Intermedias repetidas",
+                            len(datos["euler"]) - len(VERTICES) - 1,
+                        ),
                     ],
                     className="gl-ch-metricas",
                 ),
-                html.H4("Repeticiones del circuito Euler", className="gl-ch-seccion"),
+                html.H4("Conservar la primera visita", className="gl-ch-seccion"),
                 secuencia(datos["euler"], marcar_repetidos=True),
                 html.P(
-                    "Los vértices tachados no desaparecen todavía del dibujo; los eliminamos con los atajos.",
+                    "Las visitas repetidas se marcan en gris; el retorno final al origen se conserva. "
+                    "Estas visitas se omitirán al aplicar los atajos.",
                     className="gl-ch-nota",
                 ),
             ]
@@ -868,8 +898,16 @@ def panel_estado(paso, datos, candidato=None, animacion=0):
                     ],
                     className="gl-ch-metricas",
                 ),
-                html.H4("Tramo reemplazado", className="gl-ch-seccion"),
-                secuencia(atajo["tramo"]),
+                html.H4("Tramo que sustituimos", className="gl-ch-seccion"),
+                secuencia_tramo_atajo(atajo["tramo"]),
+                html.P(
+                    "Se omite la visita intermedia a " + atajo["omitidos"][0] + "."
+                    if len(atajo["omitidos"]) == 1
+                    else "Se omiten las visitas intermedias: "
+                    + " → ".join(atajo["omitidos"])
+                    + ".",
+                    className="gl-ch-nota gl-ch-nota-atajo",
+                ),
                 html.Div(
                     [
                         html.Div(
@@ -880,7 +918,7 @@ def panel_estado(paso, datos, candidato=None, animacion=0):
                         ),
                         html.Div(
                             [
-                                html.Span("Ahorro"),
+                                html.Span("Ahorro de este atajo"),
                                 html.Strong(
                                     f"{atajo['original']} − {atajo['directo']} = {atajo['ahorro']}"
                                 ),
@@ -890,9 +928,14 @@ def panel_estado(paso, datos, candidato=None, animacion=0):
                     className="gl-ch-calculo",
                 ),
                 html.H4("Recorrido vigente", className="gl-ch-seccion"),
-                secuencia(recorrido),
+                secuencia(
+                    recorrido,
+                    marcar_repetidos=True,
+                    clase_repetida="gl-ch-atajo-omitido",
+                ),
                 html.P(
-                    f"Costo: {PESO_MULTIGRAFO} − {ahorro} = {costo}.",
+                    f"Costo: {PESO_MULTIGRAFO} − {ahorro} = {costo}. "
+                    "Los tramos pendientes aún no se sustituyen.",
                     className="gl-ch-nota",
                 ),
             ]
@@ -912,7 +955,7 @@ def panel_estado(paso, datos, candidato=None, animacion=0):
                     [
                         metrica("Costo final", datos["costo"] if completo else "—"),
                         metrica("Aristas dibujadas", f"{cantidad}/{total}"),
-                        metrica("Multigrafo", PESO_MULTIGRAFO),
+                        metrica("Ahorro total", PESO_MULTIGRAFO - datos["costo"]),
                     ],
                     className="gl-ch-metricas",
                 ),
@@ -991,16 +1034,26 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
             ),
             html.Div(
                 [
+                    html.Span("ALGORITMO DE APROXIMACIÓN", className="gl-ch-eyebrow"),
                     html.Div(
                         [
-                            html.Span(
-                                "ALGORITMO DE APROXIMACIÓN", className="gl-ch-eyebrow"
-                            ),
                             html.H2("Christofides · TSP métrico"),
                             html.P(
-                                "Del árbol mínimo a un ciclo hamiltoniano mediante matching y recorrido euleriano."
+                                "Del árbol mínimo a un ciclo hamiltoniano mediante "
+                                "matching y recorrido euleriano."
                             ),
-                        ]
+                        ],
+                        className="gl-ch-intro-fila",
+                    ),
+                ],
+                className="gl-ch-intro",
+            ),
+            html.Div(
+                [
+                    html.Div(
+                        etapas_visuales(datos["pasos"][paso_inicial]["etapa"]),
+                        id="christofides-etapas",
+                        className="gl-ch-etapas",
                     ),
                     html.Div(
                         [
@@ -1021,159 +1074,194 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                         className="gl-ch-etiquetas",
                     ),
                 ],
-                className="gl-ch-intro",
-            ),
-            html.Div(
-                etapas_visuales(datos["pasos"][paso_inicial]["etapa"]),
-                id="christofides-etapas",
-                className="gl-ch-etapas",
+                className="gl-ch-barra-contexto",
             ),
             html.Div(
                 [
-                    html.Section(
+                    html.Div(
                         [
                             html.Div(
                                 [
                                     html.Div(
                                         [
-                                            html.H3("Transformación del grafo"),
-                                            html.P(
-                                                "Las posiciones de los vértices no cambian."
-                                            ),
-                                        ]
-                                    ),
-                                    html.Div(
-                                        [
-                                            dbc.Checklist(
-                                                id="christofides-mostrar-pesos",
-                                                options=[
-                                                    {
-                                                        "label": "Mostrar pesos",
-                                                        "value": "mostrar",
-                                                    }
-                                                ],
-                                                value=[],
-                                                switch=True,
-                                                className="gl-ch-switch-pesos",
+                                            html.Strong(
+                                                "Tu decisión",
+                                                className="gl-ch-decision-distintivo",
                                             ),
                                             html.Div(
                                                 [
-                                                    html.Label(
-                                                        "Vértice inicial",
-                                                        htmlFor="christofides-inicio",
+                                                    html.Span(
+                                                        "Elige el vértice inicial:",
+                                                        className="gl-ch-decision-pregunta",
                                                     ),
-                                                    dcc.Dropdown(
-                                                        id="christofides-inicio",
-                                                        options=[
-                                                            {"label": v, "value": v}
-                                                            for v in VERTICES
-                                                        ],
-                                                        value=inicio_inicial,
-                                                        clearable=False,
-                                                        searchable=False,
+                                                    html.Div(
+                                                        dcc.RadioItems(
+                                                            id="christofides-inicio",
+                                                            options=[
+                                                                {"label": v, "value": v}
+                                                                for v in VERTICES
+                                                            ],
+                                                            value=inicio_inicial,
+                                                            className="gl-ch-decision-opciones",
+                                                            labelStyle={
+                                                                "display": "inline-flex",
+                                                                "alignItems": "center",
+                                                                "justifyContent": "center",
+                                                            },
+                                                        ),
+                                                        role="group",
+                                                        **{
+                                                            "aria-label": "Elige el vértice inicial"
+                                                        },
                                                     ),
                                                 ],
-                                                className="gl-ch-selector",
+                                                className="gl-ch-decision-seleccion",
                                             ),
                                         ],
-                                        className="gl-ch-opciones-grafo",
+                                        className="gl-ch-decision-fila",
+                                    ),
+                                    html.P(
+                                        [
+                                            html.Span(
+                                                "ⓘ",
+                                                className="gl-ch-decision-info",
+                                                **{"aria-hidden": "true"},
+                                            ),
+                                            "El AGM y el matching no cambian. Tu elección puede modificar "
+                                            "el recorrido euleriano y el costo del ciclo final.",
+                                        ],
+                                        className="gl-ch-decision-ayuda",
                                     ),
                                 ],
-                                className="gl-ch-grafo-cabecera",
+                                className="gl-ch-decision",
                             ),
-                            html.Div(
-                                [
-                                    cyto.Cytoscape(
-                                        id="christofides-grafo",
-                                        layout={
-                                            "name": "preset",
-                                            "fit": True,
-                                            "padding": 40,
-                                        },
-                                        elements=construir_elementos(
-                                            paso_inicial,
-                                            datos,
-                                            candidato=candidato_inicial
-                                            if etapa_inicial == "candidato"
-                                            else None,
-                                        ),
-                                        stylesheet=ESTILO_GRAFO,
-                                        style={"width": "100%", "height": "410px"},
-                                        className="gl-ch-grafo",
-                                        autoungrabify=True,
-                                        clearOnUnhover=True,
-                                    ),
-                                    html.Div(
-                                        id="christofides-tooltip-arista",
-                                        className="gl-ch-tooltip-arista",
-                                    ),
-                                ],
-                                className="gl-ch-grafo-marco",
-                            ),
-                            html.Div(
-                                leyenda(datos["pasos"][paso_inicial]["etapa"]),
-                                id="christofides-leyenda",
-                                className="gl-ch-leyenda",
-                            ),
-                            html.Div(
+                            html.Section(
                                 [
                                     html.Div(
                                         [
-                                            html.Strong(
-                                                f"Paso {paso_inicial} de {ultimo}",
-                                                id="christofides-contador",
+                                            html.Div(
+                                                [
+                                                    html.H3("Transformación del grafo"),
+                                                ]
                                             ),
                                             html.Div(
-                                                html.Div(
-                                                    id="christofides-progreso",
-                                                    className="gl-ch-progreso-valor",
-                                                    style={
-                                                        "width": f"{100 * paso_inicial / ultimo:.1f}%"
-                                                    },
-                                                ),
-                                                className="gl-ch-progreso-pista",
+                                                [
+                                                    dbc.Checklist(
+                                                        id="christofides-mostrar-pesos",
+                                                        options=[
+                                                            {
+                                                                "label": "Mostrar pesos",
+                                                                "value": "mostrar",
+                                                            }
+                                                        ],
+                                                        value=[],
+                                                        switch=True,
+                                                        className="gl-ch-switch-pesos",
+                                                    ),
+                                                ],
+                                                className="gl-ch-opciones-grafo",
                                             ),
                                         ],
-                                        className="gl-ch-avance",
+                                        className="gl-ch-grafo-cabecera",
                                     ),
                                     html.Div(
                                         [
-                                            dbc.Button(
-                                                "← Anterior",
-                                                id="christofides-anterior",
-                                                n_clicks=0,
-                                                color="outline-secondary",
-                                                disabled=(paso_inicial == 0),
+                                            cyto.Cytoscape(
+                                                id="christofides-grafo",
+                                                layout={
+                                                    "name": "preset",
+                                                    "fit": True,
+                                                    "padding": 40,
+                                                },
+                                                elements=construir_elementos(
+                                                    paso_inicial,
+                                                    datos,
+                                                    candidato=candidato_inicial
+                                                    if etapa_inicial == "candidato"
+                                                    else None,
+                                                ),
+                                                stylesheet=ESTILO_GRAFO,
+                                                style={"width": "100%"},
+                                                className="gl-ch-grafo",
+                                                autoungrabify=True,
+                                                clearOnUnhover=True,
                                             ),
-                                            dbc.Button(
-                                                "→ Siguiente",
-                                                id="christofides-siguiente",
-                                                n_clicks=0,
-                                                color="primary",
-                                                disabled=(paso_inicial == ultimo),
-                                            ),
-                                            dbc.Button(
-                                                "↻ Reiniciar",
-                                                id="christofides-reiniciar",
-                                                n_clicks=0,
-                                                color="outline-secondary",
-                                            ),
-                                            dbc.Button(
-                                                "▶ Reproducir ciclo",
-                                                id="christofides-reproducir",
-                                                n_clicks=0,
-                                                color="outline-primary",
-                                                disabled=True,
-                                                style={"display": "none"},
+                                            html.Div(
+                                                id="christofides-tooltip-arista",
+                                                className="gl-ch-tooltip-arista",
                                             ),
                                         ],
-                                        className="gl-ch-botones",
+                                        className="gl-ch-grafo-marco",
+                                    ),
+                                    html.Div(
+                                        leyenda(datos["pasos"][paso_inicial]["etapa"]),
+                                        id="christofides-leyenda",
+                                        className="gl-ch-leyenda",
+                                    ),
+                                    html.Div(
+                                        [
+                                            html.Div(
+                                                [
+                                                    html.Strong(
+                                                        f"Paso {paso_inicial} de {ultimo}",
+                                                        id="christofides-contador",
+                                                    ),
+                                                    html.Div(
+                                                        html.Div(
+                                                            id="christofides-progreso",
+                                                            className="gl-ch-progreso-valor",
+                                                            style={
+                                                                "width": f"{100 * paso_inicial / ultimo:.1f}%"
+                                                            },
+                                                        ),
+                                                        className="gl-ch-progreso-pista",
+                                                    ),
+                                                ],
+                                                className="gl-ch-avance",
+                                            ),
+                                            html.Div(
+                                                [
+                                                    dbc.Button(
+                                                        "← Anterior",
+                                                        id="christofides-anterior",
+                                                        n_clicks=0,
+                                                        color="outline-secondary",
+                                                        disabled=(paso_inicial == 0),
+                                                    ),
+                                                    dbc.Button(
+                                                        "→ Siguiente",
+                                                        id="christofides-siguiente",
+                                                        n_clicks=0,
+                                                        color="primary",
+                                                        disabled=(
+                                                            paso_inicial == ultimo
+                                                        ),
+                                                    ),
+                                                    dbc.Button(
+                                                        "↻ Reiniciar",
+                                                        id="christofides-reiniciar",
+                                                        n_clicks=0,
+                                                        color="outline-secondary",
+                                                    ),
+                                                    dbc.Button(
+                                                        "▶ Reproducir ciclo",
+                                                        id="christofides-reproducir",
+                                                        n_clicks=0,
+                                                        color="outline-primary",
+                                                        disabled=True,
+                                                        style={"display": "none"},
+                                                    ),
+                                                ],
+                                                className="gl-ch-botones",
+                                            ),
+                                        ],
+                                        className="gl-ch-controles",
                                     ),
                                 ],
-                                className="gl-ch-controles",
+                                className="gl-ch-tarjeta gl-ch-panel-grafo",
                             ),
                         ],
-                        className="gl-ch-tarjeta gl-ch-panel-grafo",
+                        className="gl-ch-columna-grafo",
                     ),
                     html.Aside(
                         [
@@ -1305,7 +1393,9 @@ def registrar_callbacks(app):
         ultimo = len(datos["pasos"]) - 1
         total = len(datos["circuito"]) - 1
         paso = max(0, min(ultimo, paso if isinstance(paso, int) else 0))
-        animacion = max(0, min(total, animacion if isinstance(animacion, int) else 0))
+        animacion = max(
+            0, min(total + 1, animacion if isinstance(animacion, int) else 0)
+        )
         candidato = max(
             0, min(numero_opciones - 1, candidato if isinstance(candidato, int) else 0)
         )
@@ -1322,7 +1412,7 @@ def registrar_callbacks(app):
         elif activador == "christofides-reproducir" and reproducir and paso == ultimo:
             animacion = 0
         elif activador == "christofides-intervalo" and intervalos and paso == ultimo:
-            animacion = min(total, animacion + 1)
+            animacion = min(total + 1, animacion + 1)
         elif (
             isinstance(activador, str)
             and activador.startswith("christofides-opcion-")
@@ -1339,7 +1429,7 @@ def registrar_callbacks(app):
         ):
             candidato = datos["pasos"][paso]["avance"]
         final = paso == ultimo
-        animar = final and animacion < total
+        animar = final and animacion < total + 1
         elegido = candidato if etapa == "candidato" else None
         clases = [
             "gl-ch-opcion gl-ch-opcion-activa"

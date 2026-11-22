@@ -444,17 +444,22 @@ def crear_pagina():
                         [
                             html.Div(
                                 [
-                                    html.Label(
-                                        "Vértice inicial", htmlFor="comparacion-inicio"
+                                    html.Span(
+                                        "Prueba distintos orígenes",
+                                        className="gl-cm-origen-etiqueta",
                                     ),
-                                    dcc.Dropdown(
+                                    dcc.RadioItems(
                                         id="comparacion-inicio",
                                         options=[
                                             {"label": v, "value": v} for v in VERTICES
                                         ],
                                         value=inicio,
-                                        clearable=False,
-                                        searchable=False,
+                                        className="gl-cm-origen-opciones",
+                                        labelStyle={
+                                            "display": "inline-flex",
+                                            "alignItems": "center",
+                                            "justifyContent": "center",
+                                        },
                                     ),
                                 ],
                                 className="gl-cm-origen",

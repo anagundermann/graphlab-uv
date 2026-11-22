@@ -143,9 +143,9 @@
     width: 100%;
     min-height: 0;
     margin-top: 0;
-    border: 1px solid #edf2f6;
-    border-radius: 11px;
-    background: #fbfcfe;
+    border: 1px solid #edf1f5;
+    border-radius: 13px;
+    background: #f8fafc;
     overflow: hidden;
 }
 
@@ -556,7 +556,7 @@
 }
 
 
-/* Consulta de pesos por hover: tarjeta superpuesta, sin etiquetas sobre aristas. */
+/* Consulta de pesos: tarjeta inferior izquierda y cuatro ajustes editables. */
 .pagina-kruskal .gl-kr-grafo-marco {
     position: relative;
     margin-top: 8px;
@@ -564,17 +564,27 @@
 }
 
 .pagina-kruskal .gl-kr-tooltip-arista {
+    /* AJUSTES EDITABLES: cambia solo estos cuatro valores. */
+    --gl-tooltip-ancho: 135px;
+    /* Ancho total de la tarjeta */
+    --gl-tooltip-margen: 14px;
+    /* Distancia a izquierda y abajo */
+    --gl-tooltip-columnas: 30px;
+    /* Separacion entre arista y peso */
+    --gl-tooltip-titulo: .60rem;
+    /* Tamano del encabezado */
     position: absolute;
-    top: 15px;
-    left: 15px;
+    bottom: var(--gl-tooltip-margen);
+    left: var(--gl-tooltip-margen);
     z-index: 5;
-    min-width: 150px;
-    max-width: calc(100% - 30px);
-    padding: 10px 13px 11px;
+    width: var(--gl-tooltip-ancho);
+    max-width: calc(100% - var(--gl-tooltip-margen) - var(--gl-tooltip-margen));
+    box-sizing: border-box;
+    padding: 8px 11px 9px;
     color: #f8fbfd;
     background: rgba(31, 55, 74, .97);
     border: 1px solid rgba(255, 255, 255, .17);
-    border-radius: 10px;
+    border-radius: 9px;
     box-shadow: 0 8px 22px rgba(28, 51, 70, .17);
     pointer-events: none;
     opacity: 0;
@@ -591,24 +601,28 @@
 
 .pagina-kruskal .gl-kr-tooltip-titulo {
     display: block;
-    margin-bottom: 6px;
-    font-size: .63rem;
-    line-height: 1.1;
+    margin-bottom: 5px;
+    font-size: var(--gl-tooltip-titulo);
+    line-height: 1.23;
+    white-space: normal;
+    overflow-wrap: break-word;
+    text-wrap: balance;
     font-weight: 750;
-    letter-spacing: .1em;
+    letter-spacing: .06em;
     color: #bbd1de;
 }
 
 .pagina-kruskal .gl-kr-tooltip-fila {
-    display: flex;
-    gap: 19px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 6px;
     align-items: center;
-    justify-content: space-between;
+    justify-content: stretch;
 }
 
 .pagina-kruskal .gl-kr-tooltip-extremos {
-    font-size: 1.18rem;
-    line-height: 1.2;
+    font-size: 1.02rem;
+    line-height: 1.15;
     font-weight: 750;
     white-space: nowrap;
 }
@@ -621,20 +635,22 @@
 }
 
 .pagina-kruskal .gl-kr-tooltip-peso-label {
-    font-size: .65rem;
+    font-size: .60rem;
     line-height: 1;
     color: #bbd1de;
 }
 
 .pagina-kruskal .gl-kr-tooltip-peso-valor {
-    font-size: 1.18rem;
-    line-height: 1.15;
+    font-size: 1.02rem;
+    line-height: 1.1;
     color: #a5e1d4;
     font-weight: 750;
 }
 
 .pagina-kruskal .gl-kr-ayuda-hover {
-    margin: 9px 0 0;
+    margin: 5px 0 0;
+    font-size: .78rem;
+    line-height: 1.3;
 }
 
 @media (prefers-reduced-motion: reduce) {

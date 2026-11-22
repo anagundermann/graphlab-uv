@@ -542,7 +542,7 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                             ),
                             html.Div(
                                 [
-                                    html.H4("Árbol en construcción"),
+                                    html.H4("Aristas del árbol"),
                                     html.Div(
                                         construir_arbol(paso_inicial),
                                         id="kruskal-arbol-lista",
