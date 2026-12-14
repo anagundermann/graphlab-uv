@@ -1,41 +1,17 @@
 """Capa matematica pura de doble_arbol. Sin componentes Dash."""
 
 from collections import Counter
-from models.grafo_data import VERTICES, POSICIONES, ARISTAS
-from models.kruskal import PASOS as PASOS_KRUSKAL
-
-PESOS = {frozenset((u, v)): peso for u, v, peso in ARISTAS}
-
-ESTADOS_KRUSKAL = PASOS_KRUSKAL[-1]["estados"]
-
-ARISTAS_ARBOL = sorted(
-    [
-        (u, v, peso)
-        for u, v, peso in ARISTAS
-        if ESTADOS_KRUSKAL.get(f"{u}-{v}") == "aceptada"
-    ],
-    key=lambda arista: (
-        arista[2],
-        arista[0],
-        arista[1],
-    ),
-)
-
-if len(ARISTAS_ARBOL) != len(VERTICES) - 1:
-    raise ValueError("Kruskal no produjo un arbol generador completo.")
-
-CLAVES_ARBOL = {frozenset((u, v)) for u, v, _ in ARISTAS_ARBOL}
-
-DATOS_ARBOL = {frozenset((u, v)): (u, v, peso) for u, v, peso in ARISTAS_ARBOL}
-
-PESO_ARBOL = sum(peso for _, _, peso in ARISTAS_ARBOL)
-
-PESO_DOBLE = 2 * PESO_ARBOL
+from models.instancia_tsp import costos_iguales, preparar_instancia, sumar_pesos
 
 
-def peso_recorrido(recorrido):
+REFERENCIA = preparar_instancia()
+VERTICES = REFERENCIA.vertices
+PESO_ARBOL = REFERENCIA.peso_arbol
+PESO_DOBLE = REFERENCIA.peso_doble
 
-    return sum(PESOS[frozenset((u, v))] for u, v in zip(recorrido[:-1], recorrido[1:]))
+
+def peso_recorrido(recorrido, instancia=REFERENCIA):
+    return instancia.costo_camino(recorrido)
 
 
 # ==========================================
@@ -43,15 +19,15 @@ def peso_recorrido(recorrido):
 # ==========================================
 
 
-def recorrer_arbol_duplicado(inicio):
+def recorrer_arbol_duplicado(inicio, instancia=REFERENCIA):
 
-    vecinos = {v: [] for v in VERTICES}
+    vecinos = {v: [] for v in instancia.vertices}
 
-    for u, v, peso in ARISTAS_ARBOL:
+    for u, v, peso in instancia.aristas_arbol:
         vecinos[u].append((v, peso))
         vecinos[v].append((u, peso))
 
-    for v in VERTICES:
+    for v in instancia.vertices:
         vecinos[v].sort(key=lambda arista: (arista[1], arista[0]))
 
     recorrido = [inicio]
@@ -78,7 +54,7 @@ def recorrer_arbol_duplicado(inicio):
 
         veces[clave] += 1
 
-        u, v, peso = DATOS_ARBOL[clave]
+        u, v, peso = instancia.datos_arbol[clave]
 
         copia = veces[clave]
 
@@ -93,13 +69,13 @@ def recorrer_arbol_duplicado(inicio):
             }
         )
 
-    if any(veces[clave] != 2 for clave in CLAVES_ARBOL):
+    if any(veces[clave] != 2 for clave in instancia.datos_arbol):
         raise ValueError("No se recorrieron las dos copias de cada arista.")
 
     if recorrido[0] != recorrido[-1]:
         raise ValueError("El circuito euleriano no es cerrado.")
 
-    if peso_recorrido(recorrido) != PESO_DOBLE:
+    if not costos_iguales(peso_recorrido(recorrido, instancia), instancia.peso_doble):
         raise ValueError("El peso euleriano es incorrecto.")
 
     return recorrido, travesias
@@ -110,7 +86,7 @@ def recorrer_arbol_duplicado(inicio):
 # ==========================================
 
 
-def identificar_atajos(euler, primeras, circuito):
+def identificar_atajos(euler, primeras, circuito, instancia=REFERENCIA):
 
     posiciones = [euler.index(v) for v in primeras]
 
@@ -126,11 +102,13 @@ def identificar_atajos(euler, primeras, circuito):
         if len(tramo) <= 2:
             continue
 
-        costo_tramo = peso_recorrido(tramo)
+        costo_tramo = peso_recorrido(tramo, instancia)
 
-        costo_directo = PESOS[frozenset((origen, destino))]
+        costo_directo = instancia.pesos[frozenset((origen, destino))]
 
-        if costo_directo > costo_tramo:
+        if costo_directo > costo_tramo and not costos_iguales(
+            costo_directo, costo_tramo
+        ):
             raise ValueError("Los pesos no cumplen la desigualdad triangular.")
 
         atajos.append(
@@ -153,28 +131,44 @@ def identificar_atajos(euler, primeras, circuito):
 # ==========================================
 
 
-def obtener_datos(inicio):
+def obtener_datos(inicio, grafo=None, *, instancia=None, con_pasos=True):
+    instancia = instancia or (
+        REFERENCIA if grafo is None else preparar_instancia(grafo)
+    )
 
-    if inicio not in VERTICES:
+    if inicio not in instancia.vertices:
         raise ValueError("Selecciona un vertice inicial valido.")
 
-    euler, travesias = recorrer_arbol_duplicado(inicio)
+    euler, travesias = recorrer_arbol_duplicado(inicio, instancia)
 
     primeras = list(dict.fromkeys(euler))
 
     circuito = primeras + [inicio]
 
-    atajos = identificar_atajos(euler, primeras, circuito)
+    atajos = identificar_atajos(euler, primeras, circuito, instancia)
 
-    costo = peso_recorrido(circuito)
+    costo = peso_recorrido(circuito, instancia)
 
-    if len(primeras) != len(VERTICES):
+    if len(primeras) != len(instancia.vertices):
         raise ValueError("El recorrido no visita todos los vertices.")
 
-    ahorro_total = sum(atajo["ahorro"] for atajo in atajos)
+    ahorro_total = sumar_pesos(atajo["ahorro"] for atajo in atajos)
 
-    if costo != PESO_DOBLE - ahorro_total:
+    if not costos_iguales(costo + ahorro_total, instancia.peso_doble):
         raise ValueError("No coincide el ahorro total de los atajos.")
+
+    resultado = {
+        "instancia": instancia,
+        "inicio": inicio,
+        "euler": euler,
+        "travesias": travesias,
+        "primeras": primeras,
+        "circuito": circuito,
+        "atajos": atajos,
+        "peso_circuito": costo,
+    }
+    if not con_pasos:
+        return resultado
 
     pasos = [
         {
@@ -184,7 +178,7 @@ def obtener_datos(inicio):
             "mensaje": (
                 f"Elegiste {inicio}. "
                 f"Partimos del árbol generador mínimo, "
-                f"de peso {PESO_ARBOL}."
+                f"de peso {instancia.peso_arbol}."
             ),
         },
         {
@@ -193,7 +187,7 @@ def obtener_datos(inicio):
             "titulo": "Duplicar las aristas",
             "mensaje": (
                 "Cada arista se convierte en dos copias. "
-                f"El multigrafo pesa {PESO_DOBLE} "
+                f"El multigrafo pesa {instancia.peso_doble} "
                 "y todos sus vértices tienen grado par."
             ),
         },
@@ -266,16 +260,7 @@ def obtener_datos(inicio):
         }
     )
 
-    return {
-        "inicio": inicio,
-        "euler": euler,
-        "travesias": travesias,
-        "primeras": primeras,
-        "circuito": circuito,
-        "atajos": atajos,
-        "peso_circuito": costo,
-        "pasos": pasos,
-    }
+    return {**resultado, "pasos": pasos}
 
 
 DATOS_REFERENCIA = obtener_datos(VERTICES[0])
@@ -284,5 +269,3 @@ DATOS_REFERENCIA = obtener_datos(VERTICES[0])
 # ==========================================
 # 5. CONSTRUIR LOS ELEMENTOS DEL GRAFO
 # ==========================================
-
-

@@ -6,6 +6,12 @@ from dash import html, dcc, Input, Output, ctx, ALL, no_update
 import dash_bootstrap_components as dbc
 import dash_cytoscape as cyto
 
+from components.paleta_grafos import (
+    COLOR_ARISTA,
+    COLOR_BORDE_VERTICE,
+    COLOR_ETIQUETA_VERTICE,
+    COLOR_VERTICE,
+)
 from models.conceptos_data import vertices, conceptos
 
 
@@ -96,9 +102,11 @@ def crear_ventana_concepto():
                                             {
                                                 "selector": "node",
                                                 "style": {
-                                                    "background-color": "#147FA6",
+                                                    "background-color": COLOR_VERTICE,
+                                                    "border-color": COLOR_BORDE_VERTICE,
+                                                    "border-width": 2,
                                                     "label": "data(label)",
-                                                    "color": "white",
+                                                    "color": COLOR_ETIQUETA_VERTICE,
                                                     "text-valign": "center",
                                                     "text-halign": "center",
                                                     "width": 42,
@@ -108,7 +116,7 @@ def crear_ventana_concepto():
                                             {
                                                 "selector": "edge",
                                                 "style": {
-                                                    "line-color": "#10A37F",
+                                                    "line-color": COLOR_ARISTA,
                                                     "width": 4,
                                                 },
                                             },

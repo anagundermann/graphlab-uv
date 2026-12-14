@@ -1,0 +1,563 @@
+/* La cabecera de esta pagina comienza a la misma altura que Kruskal.
+   Este selector no modifica los demas laboratorios. */
+.graphlab-app:has(.pagina-ingresar-grafo) .graphlab-contenido {
+    padding-top: 12px;
+}
+
+/* ==========================================
+   GRAPHLAB UV · CREAR GRAFO · EDITOR DE MATRIZ
+   Solo pagina-ingresar-grafo. No modifica otros laboratorios.
+   Valores principales editables en el primer bloque.
+   ========================================== */
+
+.pagina-ingresar-grafo {
+    --gl-ig-espacio: 12px;
+    /* separacion entre tarjetas */
+    --gl-ig-fila-matriz: 30px;
+    /* altura de cada fila de la matriz */
+    --gl-ig-color: #167d9c;
+    /* acento de la pagina */
+    --gl-ig-borde: #dce5ec;
+    --gl-ig-tinta: #20384c;
+    width: 100%;
+    min-width: 0;
+}
+
+.pagina-ingresar-grafo .gl-ig-intro {
+    min-width: 0;
+}
+
+.pagina-ingresar-grafo .gl-ig-eyebrow {
+    color: #47758c;
+    font-size: .68rem;
+    font-weight: 800;
+    letter-spacing: .10em;
+}
+
+.pagina-ingresar-grafo .gl-ig-intro h2 {
+    margin: 3px 0 3px;
+    font-size: clamp(1.35rem, 1.75vw, 1.75rem);
+    font-weight: 760;
+    line-height: 1.2;
+}
+
+.pagina-ingresar-grafo .gl-ig-intro p {
+    margin: 0 0 8px;
+    color: #617386;
+    font-size: .87rem;
+    line-height: 1.35;
+}
+
+.pagina-ingresar-grafo .gl-ig-distribucion {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.42fr);
+    gap: var(--gl-ig-espacio);
+    align-items: stretch;
+}
+
+.pagina-ingresar-grafo .gl-ig-panel {
+    min-width: 0;
+    background: #ffffff;
+    border: 1px solid var(--gl-ig-borde);
+    border-radius: 14px;
+    box-shadow: 0 5px 18px rgba(35, 55, 76, .05);
+    padding: 11px 15px;
+}
+
+.pagina-ingresar-grafo .gl-ig-panel h3 {
+    margin: 0;
+    font-size: .99rem;
+    font-weight: 740;
+    line-height: 1.25;
+    color: var(--gl-ig-tinta);
+}
+
+.pagina-ingresar-grafo .gl-ig-paso-titulo {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0 0 6px;
+}
+
+.pagina-ingresar-grafo .gl-ig-paso-numero {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 23px;
+    height: 23px;
+    flex: 0 0 23px;
+    border-radius: 50%;
+    background: var(--gl-ig-color);
+    color: #ffffff;
+    font-size: .76rem;
+    font-weight: 750;
+}
+
+.pagina-ingresar-grafo .gl-ig-cantidad {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    color: #344e63;
+    font-size: .80rem;
+    margin-bottom: 6px;
+}
+
+.pagina-ingresar-grafo .gl-ig-numero-vertices {
+    width: 66px;
+    height: 30px;
+    padding: 3px 5px 3px 9px;
+    background: #f8fbfd;
+    border: 1px solid #b6cbda;
+    border-radius: 6px;
+    color: #20384c;
+    text-align: center;
+    font-weight: 700;
+}
+
+.pagina-ingresar-grafo .gl-ig-instruccion-matriz {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: .74rem;
+    line-height: 1.35;
+    color: #426174;
+    background: #e8f5f0;
+    border: 1px solid #d9ebe3;
+    border-radius: 7px;
+    padding: 5px 9px;
+    margin: 0 0 5px;
+}
+
+.pagina-ingresar-grafo .gl-ig-instruccion-matriz strong {
+    color: #176d61;
+}
+
+.pagina-ingresar-grafo .gl-ig-matriz-desplazamiento {
+    overflow-x: auto;
+    max-width: 100%;
+    border: 1px solid #dce7ee;
+    border-radius: 9px;
+    background: #f7fafc;
+}
+
+.pagina-ingresar-grafo .gl-ig-matriz-tabla {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 3px;
+    color: #2b475d;
+    font-size: .76rem;
+}
+
+.pagina-ingresar-grafo .gl-ig-matriz-tabla th,
+.pagina-ingresar-grafo .gl-ig-matriz-tabla td {
+    height: var(--gl-ig-fila-matriz);
+    padding: 0;
+    text-align: center;
+    line-height: 1.1;
+    vertical-align: middle;
+}
+
+.pagina-ingresar-grafo .gl-ig-matriz-tabla th {
+    font-weight: 750;
+    color: #24435b;
+}
+
+.pagina-ingresar-grafo .gl-ig-matriz-tabla td {
+    border-radius: 5px;
+}
+
+.pagina-ingresar-grafo .gl-ig-celda-diagonal {
+    background: #e0e9ef;
+    color: #7e93a4;
+    font-weight: 700;
+}
+
+.pagina-ingresar-grafo .gl-ig-celda-reflejada {
+    background: #ecf2f6;
+    color: #788e9e;
+}
+
+.pagina-ingresar-grafo .gl-ig-celda-entrada {
+    display: block;
+    width: 100%;
+    height: calc(var(--gl-ig-fila-matriz) - 2px);
+    border: 1px solid #a8cfe9;
+    border-radius: 5px;
+    background: #f6fbff;
+    color: #244d66;
+    text-align: center;
+    font-size: .76rem;
+    font-weight: 680;
+    padding: 0 2px;
+    cursor: text;
+}
+
+.pagina-ingresar-grafo .gl-ig-celda-entrada:focus {
+    outline: 2px solid #71b4d7;
+    outline-offset: -1px;
+}
+
+.pagina-ingresar-grafo .gl-ig-ayuda-matriz {
+    color: #688095;
+    font-size: .71rem;
+    margin: 4px 0 3px;
+    line-height: 1.35;
+}
+
+
+.pagina-ingresar-grafo .gl-ig-panel-vista {
+    display: flex;
+    flex-direction: column;
+    min-height: 520px;
+}
+
+.pagina-ingresar-grafo .gl-ig-grafo-encabezado {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 7px;
+}
+
+.pagina-ingresar-grafo .gl-ig-grafo-aclaracion {
+    font-size: .70rem;
+    color: #8092a2;
+}
+
+.pagina-ingresar-grafo .gl-ig-grafo-escena {
+    flex: 1 1 385px;
+    min-height: 345px;
+    height: auto;
+    background: #f8fafc;
+    border: 1px solid #e8eef3;
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.pagina-ingresar-grafo .gl-ig-herramientas {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 7px;
+}
+
+.pagina-ingresar-grafo .gl-ig-herramienta {
+    padding: 5px 7px;
+    border: 1px solid #c9dbe7;
+    background: #fbfdfe;
+    color: #416984;
+    border-radius: 6px;
+    font-size: .68rem;
+    white-space: nowrap;
+    cursor: pointer;
+    font-family: inherit;
+    line-height: 1.35;
+}
+
+.pagina-ingresar-grafo .gl-ig-herramienta-icono {
+    font-size: .85rem;
+    min-width: 25px;
+    text-align: center;
+}
+
+.pagina-ingresar-grafo .gl-ig-mostrar-pesos {
+    color: #688095;
+    font-size: .70rem;
+    margin-left: auto;
+    white-space: nowrap;
+}
+
+/* Resumen de datos integrado al pie del grafo, no una tercera tarjeta. */
+.pagina-ingresar-grafo .gl-ig-resumen-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+    margin: 3px 0 11px;
+}
+
+.pagina-ingresar-grafo .gl-ig-resumen-grid>div {
+    min-width: 0;
+    min-height: 49px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 3px;
+    padding: 6px 9px;
+    border: 1px solid #e5edf2;
+    border-radius: 8px;
+    background: #f7fafc;
+}
+
+.pagina-ingresar-grafo .gl-ig-resumen-grid .gl-ig-resumen-dato>span {
+    color: #6b8495;
+    font-size: .68rem;
+}
+
+.pagina-ingresar-grafo .gl-ig-resumen-grid strong {
+    font-size: .87rem;
+    color: #25485e;
+    font-weight: 750;
+    white-space: nowrap;
+}
+
+.pagina-ingresar-grafo .gl-ig-resumen-grid>.gl-ig-estado-metrico {
+    align-items: center;
+    text-align: center;
+    background: #e2f3eb;
+    border-color: #d1e9df;
+}
+
+.pagina-ingresar-grafo .gl-ig-resumen-grid .gl-ig-estado-metrico strong {
+    color: #1d7467;
+    font-size: .80rem;
+}
+
+.pagina-ingresar-grafo .gl-ig-resumen-grid .gl-ig-estado-no-metrico {
+    background: #fff1e8;
+    border-color: #f1d5c2;
+}
+
+.pagina-ingresar-grafo .gl-ig-resumen-grid .gl-ig-estado-no-metrico strong {
+    color: #956331;
+}
+
+.pagina-ingresar-grafo .gl-ig-resumen-grid .gl-ig-estado-pendiente {
+    background: #eef4f8;
+    border-color: #d8e5ed;
+}
+
+.pagina-ingresar-grafo .gl-ig-resumen-grid .gl-ig-estado-pendiente strong {
+    color: #597589;
+}
+
+.pagina-ingresar-grafo .gl-ig-acciones-matriz {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.pagina-ingresar-grafo .gl-ig-acciones-final {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    border-top: 1px solid var(--gl-ig-borde);
+    margin-top: 10px;
+    padding-top: 10px;
+    min-width: 0;
+}
+
+.pagina-ingresar-grafo .gl-ig-boton {
+    border-radius: 8px;
+    padding: 8px 13px;
+    font-size: .80rem;
+    font-weight: 700;
+    line-height: 1.15;
+    cursor: pointer;
+}
+
+.pagina-ingresar-grafo .gl-ig-boton:disabled {
+    cursor: not-allowed;
+}
+
+.pagina-ingresar-grafo .gl-ig-boton-secundario {
+    color: #3c6883;
+    background: var(--gl-surface);
+    border: 1px solid var(--gl-nav-borde);
+}
+
+.pagina-ingresar-grafo .gl-ig-boton-principal {
+    min-width: 255px;
+    color: var(--gl-surface);
+    background: var(--gl-accion);
+    border: 1px solid var(--gl-accion);
+}
+
+
+/* Columnas amplias en escritorio; en pantallas reducidas, una debajo de otra. */
+@media (max-width: 1250px) {
+    .pagina-ingresar-grafo .gl-ig-resumen-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+}
+
+@media (max-width: 990px) {
+    .pagina-ingresar-grafo .gl-ig-distribucion {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .pagina-ingresar-grafo .gl-ig-panel-vista {
+        min-height: 490px;
+    }
+
+    .pagina-ingresar-grafo .gl-ig-resumen-grid {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 760px) {
+    .pagina-ingresar-grafo .gl-ig-resumen-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .pagina-ingresar-grafo .gl-ig-acciones-final {
+        justify-content: space-between;
+    }
+}
+
+@media (max-width: 470px) {
+    .pagina-ingresar-grafo .gl-ig-resumen-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .pagina-ingresar-grafo .gl-ig-acciones-final {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .pagina-ingresar-grafo .gl-ig-boton-principal {
+        min-width: 0;
+        width: 100%;
+    }
+
+    .pagina-ingresar-grafo .gl-ig-matriz-tabla {
+        min-width: 380px;
+    }
+}
+
+/* Celdas de aristas aun sin peso: no representan distancias inventadas. */
+.pagina-ingresar-grafo .gl-ig-celda-pendiente {
+    background: #f2f6f9;
+    color: #9cabb7;
+    border: 1px dashed #d5e3ed;
+}
+
+/* Estado visible de una distancia no valida en la zona editable. */
+.pagina-ingresar-grafo .gl-ig-celda-entrada-invalida {
+    background: #fff1e8;
+    border-color: #d7a17d;
+    color: #9a4c2b;
+}
+
+.pagina-ingresar-grafo .gl-ig-boton-secundario:not(:disabled):hover {
+    background: #e9f4f8;
+    border-color: #7baec8;
+}
+
+.pagina-ingresar-grafo .gl-ig-boton-principal:disabled {
+    background: var(--gl-accion-deshabilitada);
+    border-color: var(--gl-accion-deshabilitada);
+}
+
+.pagina-ingresar-grafo .gl-ig-boton-principal:not(:disabled):hover {
+    background: var(--gl-accion-hover);
+    border-color: var(--gl-accion-hover);
+}
+
+.pagina-ingresar-grafo .gl-ig-boton-principal:not(:disabled):active {
+    background: var(--gl-accion-activa);
+    border-color: var(--gl-accion-activa);
+}
+
+.pagina-ingresar-grafo .gl-ig-boton:focus-visible {
+    outline: 2px solid var(--gl-accion);
+    outline-offset: 2px;
+}
+
+/* Estados e interacciones propios del editor; no afectan otros laboratorios. */
+.pagina-ingresar-grafo .gl-ig-aplicacion {
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-size: .69rem;
+    font-weight: 700;
+}
+
+.pagina-ingresar-grafo .gl-ig-aplicacion-pendiente {
+    background: #edf3f7;
+    color: #466b85;
+}
+
+.pagina-ingresar-grafo .gl-ig-aplicacion-lista {
+    background: #e5f4eb;
+    color: #247363;
+}
+
+.pagina-ingresar-grafo .gl-ig-aplicacion-alerta {
+    background: #fff1e8;
+    color: #90562f;
+}
+
+.pagina-ingresar-grafo .gl-ig-diagnostico {
+    color: #92592f;
+    background: #fff7f0;
+    border: 1px solid #f0d5bf;
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin-top: 8px;
+    font-size: .71rem;
+    line-height: 1.45;
+}
+
+.pagina-ingresar-grafo .gl-ig-oculto {
+    display: none;
+}
+
+/* Azul = seleccion informativa (no indica un error matematico). */
+.pagina-ingresar-grafo .gl-ig-celda-destacada {
+    box-shadow: inset 0 0 0 2px #278eae;
+    background: #e9f5fa;
+}
+
+.pagina-ingresar-grafo .gl-ig-celda-destacada .gl-ig-celda-entrada {
+    background: #eef9fe;
+    border-color: #278eae;
+}
+
+/* Naranja = una de las tres distancias de una desigualdad incumplida.
+   Se quita automaticamente cuando la matriz vuelve a ser metrica. */
+.pagina-ingresar-grafo .gl-ig-celda-advertencia {
+    box-shadow: inset 0 0 0 2px #d48d40;
+    background: #fff2df;
+}
+
+.pagina-ingresar-grafo .gl-ig-celda-advertencia .gl-ig-celda-entrada {
+    background: #fff7ea;
+    border-color: #d48d40;
+}
+
+.pagina-ingresar-grafo .gl-ig-detalle-arista {
+    margin-top: 7px;
+    color: #59788c;
+    font-size: .70rem;
+    line-height: 1.3;
+    min-height: 17px;
+}
+
+
+
+.pagina-ingresar-grafo .gl-ig-herramienta:hover {
+    background: #e9f4f8;
+    border-color: #82b4cd;
+}
+
+.pagina-ingresar-grafo .gl-ig-herramienta:focus-visible {
+    outline: 2px solid #2582a2;
+    outline-offset: 2px;
+}
+
+.pagina-ingresar-grafo .gl-ig-mostrar-pesos label {
+    cursor: pointer;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+}

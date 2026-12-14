@@ -36,7 +36,8 @@ def _tarjeta_cantidad(numero_vertices):
     )
 
 
-def _tarjeta_algoritmo(numero, titulo, tipo, descripcion, garantia, clase=""):
+def _tarjeta_algoritmo(numero, titulo, tipo, descripcion, garantia, *, inicio=False):
+    nota = html.P(garantia, className="gl-portada-paso-garantia")
     return html.Div(
         [
             html.Div(
@@ -48,9 +49,24 @@ def _tarjeta_algoritmo(numero, titulo, tipo, descripcion, garantia, clase=""):
             ),
             html.H3(titulo, className="gl-portada-paso-titulo"),
             html.P(descripcion, className="gl-portada-paso-descripcion"),
-            html.P(garantia, className="gl-portada-paso-garantia"),
+            html.Div(
+                [
+                    nota,
+                    html.Button(
+                        "Comenzar recorrido →",
+                        id={"type": "graphlab-nav", "index": "comenzar-recorrido"},
+                        type="button",
+                        n_clicks=0,
+                        className="gl-portada-paso-inicio",
+                        **{"aria-label": "Comenzar recorrido en Kruskal"},
+                    ),
+                ],
+                className="gl-portada-paso-pie",
+            )
+            if inicio
+            else nota,
         ],
-        className=f"gl-portada-paso {clase}".strip(),
+        className="gl-portada-paso" + (" gl-portada-paso-base" if inicio else ""),
     )
 
 
@@ -346,7 +362,7 @@ def crear_pagina():
                                 "EXACTO · AGM",
                                 "Encuentra el árbol generador mínimo, que sirve como punto de partida.",
                                 "No aproxima el TSP.",
-                                "gl-portada-paso-base",
+                                inicio=True,
                             ),
                             _tarjeta_algoritmo(
                                 "02",

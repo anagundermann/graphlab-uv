@@ -5,11 +5,32 @@ La pagina no modifica su orden, decisiones, componentes ni resultados.
 """
 
 from dash import html, dcc, Input, Output, State, ctx
+from dash.exceptions import PreventUpdate
 import dash_bootstrap_components as dbc
 import dash_cytoscape as cyto
 
+from models.grafo_activo import (
+    avance_kruskal,
+    diagnosticar_instancia_activa,
+    leer_paso_kruskal,
+)
+from components.continuacion import accion_continuar
+from components.paleta_grafos import (
+    COLOR_AGM,
+    COLOR_ARISTA,
+    COLOR_BORDE_VERTICE,
+    COLOR_ETIQUETA_VERTICE,
+    COLOR_VERTICE,
+)
 from models.grafo_data import VERTICES, POSICIONES, ARISTAS
-from models.kruskal import PASOS, ULTIMO_PASO, ARISTAS_ORDENADAS
+from models.instancia_tsp import impedimento_tsp
+from models.kruskal import (
+    PASOS,
+    ULTIMO_PASO,
+    ARISTAS_ORDENADAS,
+    calcular_pasos,
+    ordenar_aristas,
+)
 
 
 PESOS_ARISTAS = {f"{u}-{v}": peso for u, v, peso in ARISTAS}
@@ -18,19 +39,60 @@ TOTAL_ARISTAS = len(ARISTAS)
 ARISTAS_NECESARIAS = len(VERTICES) - 1
 
 
-def construir_elementos(paso, mostrar_pendientes=True):
+CONTEXTO_PREDETERMINADO = {
+    "metrico": True,
+    "impedimento_tsp": None,
+    "vertices": VERTICES,
+    "posiciones": POSICIONES,
+    "aristas": ARISTAS,
+    "pasos": PASOS,
+    "ultimo_paso": ULTIMO_PASO,
+    "aristas_ordenadas": ARISTAS_ORDENADAS,
+    "pesos_aristas": PESOS_ARISTAS,
+    "peso_agm": PESO_AGM,
+    "total_aristas": TOTAL_ARISTAS,
+    "aristas_necesarias": ARISTAS_NECESARIAS,
+}
+
+
+def contexto_kruskal(grafo=None):
+    """Reunir los resultados del grafo activo sin alterar el ejemplo original."""
+    if grafo is None:
+        return CONTEXTO_PREDETERMINADO
+    info = diagnosticar_instancia_activa(grafo)
+    pasos = calcular_pasos(grafo)
+    vertices = list(grafo["vertices"])
+    aristas = [tuple(arista) for arista in grafo["aristas"]]
+    return {
+        "metrico": info["metrico"],
+        "impedimento_tsp": impedimento_tsp(info, "Doble Árbol"),
+        "vertices": vertices,
+        "posiciones": grafo["posiciones"],
+        "aristas": aristas,
+        "pasos": pasos,
+        "ultimo_paso": len(pasos) - 1,
+        "aristas_ordenadas": ordenar_aristas(aristas),
+        "pesos_aristas": {f"{u}-{v}": peso for u, v, peso in aristas},
+        "peso_agm": pasos[-1]["peso_total"],
+        "total_aristas": len(aristas),
+        "aristas_necesarias": len(vertices) - 1,
+    }
+
+
+def construir_elementos(paso, mostrar_pendientes=True, contexto=None):
     """Dibujar las mismas posiciones en todos los pasos."""
-    datos = PASOS[paso]
+    contexto = contexto or CONTEXTO_PREDETERMINADO
+    datos = contexto["pasos"][paso]
     estados = datos["estados"]
     actual = datos["actual"]
-    finalizado = paso == ULTIMO_PASO
+    finalizado = paso == contexto["ultimo_paso"]
 
     elementos = [
-        {"data": {"id": v, "label": v}, "position": POSICIONES[v].copy()}
-        for v in VERTICES
+        {"data": {"id": v, "label": v}, "position": contexto["posiciones"][v].copy()}
+        for v in contexto["vertices"]
     ]
 
-    for u, v, peso in ARISTAS:
+    for u, v, peso in contexto["aristas"]:
         arista_id = f"{u}-{v}"
         decision = estados.get(arista_id, "pendiente")
 
@@ -67,10 +129,10 @@ ESTILO_GRAFO = [
         "selector": "node",
         "style": {
             "label": "data(label)",
-            "background-color": "#267c9e",
+            "background-color": COLOR_VERTICE,
             "border-width": 2,
-            "border-color": "#ffffff",
-            "color": "white",
+            "border-color": COLOR_BORDE_VERTICE,
+            "color": COLOR_ETIQUETA_VERTICE,
             "text-valign": "center",
             "text-halign": "center",
             "font-size": 17,
@@ -82,16 +144,16 @@ ESTILO_GRAFO = [
     {
         "selector": "edge",
         "style": {
-            "line-color": "#aebdcc",
+            "line-color": COLOR_ARISTA,
             "line-style": "dotted",
-            "opacity": 0.38,
+            "opacity": 1,
             "width": 2,
         },
     },
     {
         "selector": 'edge[estado = "aceptada"]',
         "style": {
-            "line-color": "#238a80",
+            "line-color": COLOR_AGM,
             "line-style": "solid",
             "width": 5,
             "opacity": 1,
@@ -142,24 +204,20 @@ def estilo_grafo_con_pesos(mostrar_pesos=False):
             },
         },
         {
-            # Sin aumentar la intensidad de la linea, las etiquetas pendientes
-            # heredan la opacidad original y quedan practicamente ilegibles.
             "selector": 'edge[estado = "pendiente"]',
             "style": {
-                "opacity": 1,
-                "line-color": "#dae3eb",
-                "line-style": "dotted",
                 "width": 1.5,
             },
         },
     ]
 
 
-def construir_tabla(paso):
+def construir_tabla(paso, contexto=None):
     """Lista completa opcional: refleja exactamente el mismo paso que el grafo."""
-    datos = PASOS[paso]
+    contexto = contexto or CONTEXTO_PREDETERMINADO
+    datos = contexto["pasos"][paso]
     filas = []
-    for u, v, peso in ARISTAS_ORDENADAS:
+    for u, v, peso in contexto["aristas_ordenadas"]:
         arista_id = f"{u}-{v}"
         estado = datos["estados"].get(arista_id, "pendiente")
         decision = {
@@ -167,11 +225,12 @@ def construir_tabla(paso):
             "rechazada": "Rechazada · ciclo",
             "pendiente": "Sin examinar",
         }[estado]
-        clase = (
-            "gl-kr-fila-actual"
-            if arista_id == datos["actual"]
-            else f"gl-kr-fila-{estado}"
-        )
+        # La fila conserva su decision, incluso cuando es la arista actual.
+        # Asi la aceptada se destaca en verde y la rechazada en rojo
+        # desde el mismo paso en que Kruskal toma la decision.
+        clase = f"gl-kr-fila-{estado}"
+        if arista_id == datos["actual"]:
+            clase += " gl-kr-fila-actual"
         filas.append(
             html.Tr(
                 [html.Td(f"{u}–{v}"), html.Td(str(peso)), html.Td(decision)],
@@ -192,11 +251,12 @@ def construir_tabla(paso):
     )
 
 
-def construir_arbol(paso):
+def construir_arbol(paso, contexto=None):
     """Solo las aristas aceptadas, con su peso; nunca las rechazadas."""
-    aceptadas = PASOS[paso]["estados"]
+    contexto = contexto or CONTEXTO_PREDETERMINADO
+    aceptadas = contexto["pasos"][paso]["estados"]
     elementos = []
-    for u, v, peso in ARISTAS_ORDENADAS:
+    for u, v, peso in contexto["aristas_ordenadas"]:
         if aceptadas.get(f"{u}-{v}") == "aceptada":
             elementos.append(
                 html.Span(f"{u}–{v} · {peso}", className="gl-kr-arista-chip")
@@ -206,67 +266,110 @@ def construir_arbol(paso):
     ]
 
 
-def construir_componentes(paso):
+def construir_componentes(paso, contexto=None):
     """Cada componente se representa como un conjunto de vertices."""
+    contexto = contexto or CONTEXTO_PREDETERMINADO
     return [
         html.Span("{" + ", ".join(grupo) + "}", className="gl-kr-componente-chip")
-        for grupo in PASOS[paso]["componentes"]
+        for grupo in contexto["pasos"][paso]["componentes"]
     ]
 
 
-def datos_decision(paso):
+def datos_decision(paso, contexto=None):
+    contexto = contexto or CONTEXTO_PREDETERMINADO
     if paso == 0:
         return "—", "—", "Sin examinar", "gl-kr-estado gl-kr-estado-neutro"
 
-    arista_id = PASOS[paso]["actual"]
-    estado = PASOS[paso]["estados"][arista_id]
+    arista_id = contexto["pasos"][paso]["actual"]
+    estado = contexto["pasos"][paso]["estados"][arista_id]
     u, v = arista_id.split("-")
     if estado == "aceptada":
         return (
             f"{u}–{v}",
-            str(PESOS_ARISTAS[arista_id]),
+            str(contexto["pesos_aristas"][arista_id]),
             "Aceptada",
             "gl-kr-estado gl-kr-estado-aceptada",
         )
     return (
         f"{u}–{v}",
-        str(PESOS_ARISTAS[arista_id]),
+        str(contexto["pesos_aristas"][arista_id]),
         "Rechazada",
         "gl-kr-estado gl-kr-estado-rechazada",
     )
 
 
-def construir_conclusion(paso):
-    if paso != ULTIMO_PASO:
+def construir_conclusion(paso, contexto=None):
+    contexto = contexto or CONTEXTO_PREDETERMINADO
+    if paso != contexto["ultimo_paso"]:
         return []
 
-    restantes = TOTAL_ARISTAS - ULTIMO_PASO
-    return html.Div(
+    restantes = contexto["total_aristas"] - contexto["ultimo_paso"]
+    conclusion = html.Div(
         [
             html.H4("Árbol generador mínimo construido"),
             html.P(
-                f"Se aceptaron {ARISTAS_NECESARIAS} aristas que conectan los "
-                f"{len(VERTICES)} vértices sin formar ciclos. "
+                f"Se aceptaron {contexto['aristas_necesarias']} aristas que conectan los "
+                f"{len(contexto['vertices'])} vértices sin formar ciclos. "
                 f"Como ya tenemos |V| − 1 aristas, el algoritmo termina. "
-                f"Se examinaron {ULTIMO_PASO} de {TOTAL_ARISTAS}; "
+                f"Se examinaron {contexto['ultimo_paso']} de {contexto['total_aristas']}; "
                 f"las {restantes} restantes no necesitan examinarse."
             ),
             html.Div(
                 [
-                    html.Span(f"AGM = {PESO_AGM}", className="gl-kr-conclusion-peso"),
-                    html.Span(f"{ARISTAS_NECESARIAS}/{ARISTAS_NECESARIAS} aceptadas"),
-                    html.Span(f"{ULTIMO_PASO}/{TOTAL_ARISTAS} examinadas"),
+                    html.Span(
+                        f"AGM = {contexto['peso_agm']}",
+                        className="gl-kr-conclusion-peso",
+                    ),
+                    html.Span(
+                        f"{contexto['aristas_necesarias']}/{contexto['aristas_necesarias']} aceptadas"
+                    ),
+                    html.Span(
+                        f"{contexto['ultimo_paso']}/{contexto['total_aristas']} examinadas"
+                    ),
                 ],
                 className="gl-kr-conclusion-metricas",
             ),
+            html.P(
+                "El desempate por extremos fija el recorrido. "
+                "Si hay varios AGM, todos tienen el mismo costo."
+            )
+            if len(set(contexto["pesos_aristas"].values())) < contexto["total_aristas"]
+            else None,
         ],
         className="gl-kr-conclusion",
     )
+    return [conclusion, accion_continuar("kruskal", motivo=contexto["impedimento_tsp"])]
 
 
-def crear_pagina(paso_inicial=0, inicio_inicial="a"):
-    paso_inicial = max(0, min(ULTIMO_PASO, int(paso_inicial)))
-    arista, peso, decision, clase_decision = datos_decision(paso_inicial)
+def volver_al_original():
+    return html.Button(
+        "Volver al grafo original",
+        id="kruskal-volver-original",
+        n_clicks=0,
+        type="button",
+        className="gl-ver-codigo",
+    )
+
+
+def crear_pagina(paso_inicial=0, inicio_inicial="a", grafo=None, progreso=None):
+    try:
+        contexto = contexto_kruskal(grafo)
+    except ValueError:
+        return html.Div(
+            ["El grafo activo no es válido. ", volver_al_original()],
+            className="graphlab-aviso-grafo-activo",
+            role="status",
+        )
+    if progreso is not None:
+        paso_inicial = leer_paso_kruskal(progreso, grafo)
+    paso_inicial = paso_inicial if type(paso_inicial) is int else 0
+    paso_inicial = max(0, min(contexto["ultimo_paso"], paso_inicial))
+    arista, peso, decision, clase_decision = datos_decision(paso_inicial, contexto)
+    tipo_grafo = {
+        True: "Grafo métrico",
+        False: "Grafo no métrico",
+        None: "Grafo incompleto",
+    }[contexto["metrico"]]
 
     return html.Div(
         [
@@ -285,9 +388,10 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                     ),
                     html.Div(
                         [
-                            html.Span("7 vértices"),
-                            html.Span("21 aristas"),
-                            html.Span("Grafo métrico"),
+                            html.Span(f"{len(contexto['vertices'])} vértices"),
+                            html.Span(f"{contexto['total_aristas']} aristas"),
+                            html.Span(tipo_grafo),
+                            volver_al_original() if grafo is not None else None,
                             html.Button(
                                 "Ver código Python",
                                 id={
@@ -296,7 +400,7 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                                 },
                                 n_clicks=0,
                                 type="button",
-                                className="gl-ver-codigo",
+                                className="gl-ver-codigo gl-abrir-codigo",
                             ),
                         ],
                         className="gl-kr-etiquetas",
@@ -304,7 +408,6 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                 ],
                 className="gl-kr-intro",
             ),
-            dcc.Store(id="kruskal-paso", data=paso_inicial),
             html.Div(
                 [
                     html.Section(
@@ -360,7 +463,9 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                                             "fit": True,
                                             "padding": 35,
                                         },
-                                        elements=construir_elementos(paso_inicial),
+                                        elements=construir_elementos(
+                                            paso_inicial, contexto=contexto
+                                        ),
                                         stylesheet=estilo_grafo_con_pesos(False),
                                         style={"width": "100%", "height": "100%"},
                                         className="gl-kr-grafo",
@@ -412,7 +517,7 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                                     html.Div(
                                         [
                                             html.Strong(
-                                                f"Paso {paso_inicial} de {ULTIMO_PASO}",
+                                                f"Paso {paso_inicial} de {contexto['ultimo_paso']}",
                                                 id="kruskal-contador",
                                             ),
                                             html.Div(
@@ -420,7 +525,7 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                                                     id="kruskal-progreso",
                                                     className="gl-kr-progreso-valor",
                                                     style={
-                                                        "width": f"{100 * paso_inicial / ULTIMO_PASO:.1f}%"
+                                                        "width": f"{100 * paso_inicial / contexto['ultimo_paso']:.1f}%"
                                                     },
                                                 ),
                                                 className="gl-kr-progreso-pista",
@@ -442,7 +547,10 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                                                 id="kruskal-siguiente",
                                                 n_clicks=0,
                                                 color="primary",
-                                                disabled=(paso_inicial == ULTIMO_PASO),
+                                                disabled=(
+                                                    paso_inicial
+                                                    == contexto["ultimo_paso"]
+                                                ),
                                             ),
                                             dbc.Button(
                                                 "↻ Reiniciar",
@@ -503,7 +611,7 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                                         className="gl-kr-decision-resumen",
                                     ),
                                     html.P(
-                                        PASOS[paso_inicial]["mensaje"],
+                                        contexto["pasos"][paso_inicial]["mensaje"],
                                         id="kruskal-mensaje",
                                         className="gl-kr-mensaje",
                                         **{"aria-live": "polite"},
@@ -520,7 +628,11 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                                                 className="gl-kr-mini-etiqueta",
                                             ),
                                             html.Strong(
-                                                str(PASOS[paso_inicial]["peso_total"]),
+                                                str(
+                                                    contexto["pasos"][paso_inicial][
+                                                        "peso_total"
+                                                    ]
+                                                ),
                                                 id="kruskal-peso",
                                             ),
                                         ]
@@ -532,7 +644,7 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                                                 className="gl-kr-mini-etiqueta",
                                             ),
                                             html.Strong(
-                                                f"{PASOS[paso_inicial]['aceptadas']}/{ARISTAS_NECESARIAS}",
+                                                f"{contexto['pasos'][paso_inicial]['aceptadas']}/{contexto['aristas_necesarias']}",
                                                 id="kruskal-cantidad",
                                             ),
                                         ]
@@ -544,7 +656,7 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                                 [
                                     html.H4("Aristas del árbol"),
                                     html.Div(
-                                        construir_arbol(paso_inicial),
+                                        construir_arbol(paso_inicial, contexto),
                                         id="kruskal-arbol-lista",
                                         className="gl-kr-chips",
                                     ),
@@ -555,7 +667,7 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                                 [
                                     html.H4("Componentes conexas"),
                                     html.Div(
-                                        construir_componentes(paso_inicial),
+                                        construir_componentes(paso_inicial, contexto),
                                         id="kruskal-componentes",
                                         className="gl-kr-chips",
                                     ),
@@ -563,18 +675,23 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                                 className="gl-kr-seccion",
                             ),
                             html.Div(
-                                construir_conclusion(paso_inicial), id="kruskal-final"
+                                construir_conclusion(paso_inicial, contexto),
+                                id="kruskal-final",
                             ),
                             html.Details(
                                 [
-                                    html.Summary("Consultar las 21 aristas ordenadas"),
+                                    html.Summary(
+                                        f"Consultar las {contexto['total_aristas']} aristas ordenadas"
+                                    ),
                                     html.P(
                                         "Kruskal las examina por peso creciente; no siempre necesita llegar a la última.",
                                         className="gl-kr-tabla-ayuda",
                                     ),
                                     html.Div(
                                         id="kruskal-tabla",
-                                        children=construir_tabla(paso_inicial),
+                                        children=construir_tabla(
+                                            paso_inicial, contexto
+                                        ),
                                         className="gl-kr-tabla-contenedor",
                                     ),
                                 ],
@@ -587,7 +704,11 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                 className="gl-kr-distribucion",
             ),
             html.P(
-                "Datos del ejemplo: grafo completo ponderado con distancias métricas",
+                (
+                    "Datos del grafo personalizado activo"
+                    if grafo is not None
+                    else "Datos del ejemplo: grafo completo ponderado con distancias métricas"
+                ),
                 className="gl-kr-nota",
             ),
         ],
@@ -599,7 +720,31 @@ def registrar_callbacks(app):
     """Un callback central actualiza todas las vistas a partir del mismo paso."""
 
     @app.callback(
-        Output("kruskal-paso", "data"),
+        Output("kruskal-paso", "data", allow_duplicate=True),
+        Input("kruskal-anterior", "n_clicks"),
+        Input("kruskal-siguiente", "n_clicks"),
+        Input("kruskal-reiniciar", "n_clicks"),
+        State("kruskal-paso", "data"),
+        State("graphlab-grafo-activo", "data"),
+        prevent_initial_call=True,
+    )
+    def mover_paso(anterior, siguiente, reiniciar, progreso, grafo):
+        if not ctx.triggered[0].get("value"):
+            raise PreventUpdate
+        desplazamiento = {
+            "kruskal-anterior": -1,
+            "kruskal-siguiente": 1,
+            "kruskal-reiniciar": None,
+        }[ctx.triggered_id]
+        try:
+            contexto = contexto_kruskal(grafo)
+            return avance_kruskal(
+                progreso, grafo, desplazamiento, contexto["ultimo_paso"]
+            )
+        except ValueError as exc:
+            raise PreventUpdate from exc
+
+    @app.callback(
         Output("kruskal-grafo", "elements"),
         Output("kruskal-tabla", "children"),
         Output("kruskal-contador", "children"),
@@ -616,47 +761,38 @@ def registrar_callbacks(app):
         Output("kruskal-progreso", "style"),
         Output("kruskal-anterior", "disabled"),
         Output("kruskal-siguiente", "disabled"),
-        Input("kruskal-anterior", "n_clicks"),
-        Input("kruskal-siguiente", "n_clicks"),
-        Input("kruskal-reiniciar", "n_clicks"),
         Input("kruskal-mostrar-pendientes", "value"),
-        State("kruskal-paso", "data"),
+        Input("kruskal-paso", "data"),
+        State("graphlab-grafo-activo", "data"),
     )
-    def actualizar_kruskal(anterior, siguiente, reiniciar, mostrar, paso):
-        if not isinstance(paso, int):
-            paso = 0
-        paso = max(0, min(ULTIMO_PASO, paso))
+    def actualizar_kruskal(mostrar, progreso, grafo):
+        try:
+            contexto = contexto_kruskal(grafo)
+        except ValueError as exc:
+            raise PreventUpdate from exc
+        paso = max(0, min(contexto["ultimo_paso"], leer_paso_kruskal(progreso, grafo)))
 
-        boton = ctx.triggered_id
-        if boton == "kruskal-anterior":
-            paso = max(0, paso - 1)
-        elif boton == "kruskal-siguiente":
-            paso = min(ULTIMO_PASO, paso + 1)
-        elif boton == "kruskal-reiniciar":
-            paso = 0
-
-        datos = PASOS[paso]
-        arista, peso, decision, clase_decision = datos_decision(paso)
+        datos = contexto["pasos"][paso]
+        arista, peso, decision, clase_decision = datos_decision(paso, contexto)
         mostrar_pendientes = "mostrar" in (mostrar or [])
 
         return (
-            paso,
-            construir_elementos(paso, mostrar_pendientes),
-            construir_tabla(paso),
-            f"Paso {paso} de {ULTIMO_PASO}",
+            construir_elementos(paso, mostrar_pendientes, contexto),
+            construir_tabla(paso, contexto),
+            f"Paso {paso} de {contexto['ultimo_paso']}",
             datos["mensaje"],
             arista,
             peso,
             decision,
             clase_decision,
             str(datos["peso_total"]),
-            f"{datos['aceptadas']}/{ARISTAS_NECESARIAS}",
-            construir_arbol(paso),
-            construir_componentes(paso),
-            construir_conclusion(paso),
-            {"width": f"{100 * paso / ULTIMO_PASO:.1f}%"},
+            f"{datos['aceptadas']}/{contexto['aristas_necesarias']}",
+            construir_arbol(paso, contexto),
+            construir_componentes(paso, contexto),
+            construir_conclusion(paso, contexto),
+            {"width": f"{100 * paso / contexto['ultimo_paso']:.1f}%"},
             paso == 0,
-            paso == ULTIMO_PASO,
+            paso == contexto["ultimo_paso"],
         )
 
     @app.callback(

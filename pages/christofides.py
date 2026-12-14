@@ -8,27 +8,21 @@ from collections import Counter
 
 import dash_bootstrap_components as dbc
 import dash_cytoscape as cyto
-from dash import Input, Output, State, ctx, dcc, html
+from dash import ALL, Input, Output, State, ctx, dcc, html, no_update
 
-from models.grafo_data import VERTICES, POSICIONES
-from models.christofides import (
-    ARISTAS_ARBOL,
-    ARISTAS_AUXILIAR,
-    ARISTAS_MULTI,
-    DATOS_REFERENCIA,
-    GRADOS_ARBOL,
-    GRADOS_MULTI,
-    IMPARES,
-    MEJOR,
-    OPCIONES,
-    PAREJAS_MATCHING,
-    PESO_ARBOL,
-    PESO_MATCHING,
-    PESO_MULTIGRAFO,
-    PESOS,
-    obtener_datos,
+from components.continuacion import accion_continuar
+from components.paleta_grafos import (
+    COLOR_AGM,
+    COLOR_ARISTA,
+    COLOR_BORDE_VERTICE,
+    COLOR_ETIQUETA_VERTICE,
+    COLOR_VERTICE,
 )
-from models.tsp_optimo import COSTO_OPTIMO
+from components.selector_origen import selector_origen
+from models.christofides import REFERENCIA, obtener_datos, preparar_emparejamiento
+from models.instancia_tsp import costos_iguales, preparar_instancia
+from models.progreso_tsp import guardar_progreso, leer_candidato, leer_progreso
+from models.tsp_optimo import MENSAJE_SIN_OPTIMO, obtener_optimo_exacto
 
 
 # Las diez etapas tecnicas del modelo se agrupan en siete hitos legibles.
@@ -42,12 +36,11 @@ ETAPAS = [
     ("final", "Resultado"),
 ]
 GRUPOS_ETAPAS = {"auxiliar": "candidato", "matching": "candidato", "seleccion": "euler"}
-INDICE_MEJOR = OPCIONES.index(MEJOR)
-CANONICAS_ARBOL = {frozenset((u, v)): (u, v, peso) for u, v, peso in ARISTAS_ARBOL}
 
 
 def segmentos_tras_atajos(datos, cantidad):
-    """Caminata real: reemplaza solamente los atajos ya ejecutados."""
+    """Caminata real que incorpora los atajos ya ejecutados."""
+    emparejamiento = datos["emparejamiento"]
     cantidad = max(0, min(cantidad, len(datos["atajos"])))
     euler = datos["euler"]
     posiciones = [euler.index(v) for v in datos["primeras"]]
@@ -92,7 +85,7 @@ def segmentos_tras_atajos(datos, cantidad):
         raise ValueError("El recorrido intermedio no regresa al origen.")
     costo = sum(s["peso"] for s in segmentos)
     ahorro = sum(a["ahorro"] for a in datos["atajos"][:cantidad])
-    if costo != PESO_MULTIGRAFO - ahorro:
+    if not costos_iguales(costo + ahorro, emparejamiento.peso_multigrafo):
         raise ValueError("La representacion del atajo no conserva el costo.")
     if cantidad == len(datos["atajos"]) and secuencia != datos["circuito"]:
         raise ValueError("La representacion final no corresponde al ciclo.")
@@ -166,7 +159,9 @@ def agregar_etiquetas_contextuales(elementos, etapa):
 
 
 def construir_elementos(paso, datos, candidato=None, animacion=0):
-    """Usa siempre la etapa actual; nunca mezcla resultados futuros."""
+    """Representar la etapa actual del recorrido."""
+    instancia = datos["instancia"]
+    emparejamiento = datos["emparejamiento"]
     estado = datos["pasos"][paso]
     etapa, avance = estado["etapa"], estado["avance"]
     auxiliar = etapa in ("auxiliar", "candidato", "matching")
@@ -176,13 +171,13 @@ def construir_elementos(paso, datos, candidato=None, animacion=0):
     elif etapa == "atajo":
         actual = datos["atajos"][avance - 1]["destino"]
     elif etapa == "final":
-        actual = datos["circuito"][min(animacion, len(VERTICES))]
+        actual = datos["circuito"][min(animacion, len(instancia.vertices))]
 
     elementos = []
-    for v in VERTICES:
+    for v in instancia.vertices:
         if auxiliar:
-            condicion = "impar" if v in IMPARES else "inactivo"
-        elif etapa == "impares" and v in IMPARES:
+            condicion = "impar" if v in emparejamiento.impares else "inactivo"
+        elif etapa == "impares" and v in emparejamiento.impares:
             condicion = "impar"
         elif v == actual:
             condicion = "actual"
@@ -196,20 +191,20 @@ def construir_elementos(paso, datos, candidato=None, animacion=0):
                     "estado": condicion,
                     "origen": "si" if v == datos["inicio"] else "no",
                 },
-                "position": POSICIONES[v].copy(),
+                "position": instancia.posiciones[v].copy(),
             }
         )
 
     if auxiliar:
         if etapa == "matching":
-            parejas = PAREJAS_MATCHING
+            parejas = emparejamiento.mejor["parejas"]
         elif etapa == "candidato":
             indice = avance if candidato is None else candidato
-            parejas = OPCIONES[indice]["parejas"]
+            parejas = emparejamiento.opciones[indice]["parejas"]
         else:
             parejas = []
         seleccionadas = {frozenset((u, v)) for u, v in parejas}
-        for u, v, peso in ARISTAS_AUXILIAR:
+        for u, v, peso in emparejamiento.aristas_auxiliar:
             estado_arista = (
                 "aux-elegida"
                 if frozenset((u, v)) in seleccionadas
@@ -227,7 +222,7 @@ def construir_elementos(paso, datos, candidato=None, animacion=0):
         return agregar_etiquetas_contextuales(elementos, etapa)
 
     if etapa in ("arbol", "impares"):
-        for u, v, peso in ARISTAS_ARBOL:
+        for u, v, peso in instancia.aristas_arbol:
             arista_visual(
                 elementos, f"arbol-{u}-{v}", u, v, peso, "arbol", tipo="Árbol mínimo"
             )
@@ -242,9 +237,9 @@ def construir_elementos(paso, datos, candidato=None, animacion=0):
         if etapa == "euler":
             travesia_actual = datos["travesias"][avance - 1]
         multiplicidades = Counter(
-            frozenset((a["source"], a["target"])) for a in ARISTAS_MULTI
+            frozenset((a["source"], a["target"])) for a in emparejamiento.aristas_multi
         )
-        for arista in ARISTAS_MULTI:
+        for arista in emparejamiento.aristas_multi:
             u, v, ident, tipo = (
                 arista["source"],
                 arista["target"],
@@ -282,7 +277,7 @@ def construir_elementos(paso, datos, candidato=None, animacion=0):
 
     if etapa == "atajo":
         # Guía gris tenue del AGM; superpuesto, únicamente el recorrido vigente.
-        for u, v, peso in ARISTAS_ARBOL:
+        for u, v, peso in instancia.aristas_arbol:
             arista_visual(
                 elementos,
                 f"guia-{u}-{v}",
@@ -312,7 +307,9 @@ def construir_elementos(paso, datos, candidato=None, animacion=0):
                 )
             else:
                 tipo = s["tipo"]
-                arista_original = next(a for a in ARISTAS_MULTI if a["id"] == s["id"])
+                arista_original = next(
+                    a for a in emparejamiento.aristas_multi if a["id"] == s["id"]
+                )
                 u, v = arista_original["source"], arista_original["target"]
                 modo = tipo if multiplicidades[frozenset((u, v))] > 1 else "simple"
                 arista_visual(
@@ -337,7 +334,7 @@ def construir_elementos(paso, datos, candidato=None, animacion=0):
                 f"final-{i}-{u}-{v}",
                 u,
                 v,
-                PESOS[frozenset((u, v))],
+                instancia.pesos[frozenset((u, v))],
                 "final-actual" if i == total - 1 and animacion == total else "final",
                 tipo="Ciclo hamiltoniano",
             )
@@ -349,8 +346,8 @@ ESTILO_GRAFO = [
         "selector": "node",
         "style": {
             "label": "data(label)",
-            "background-color": "#267c9e",
-            "color": "#ffffff",
+            "background-color": COLOR_VERTICE,
+            "color": COLOR_ETIQUETA_VERTICE,
             "text-valign": "center",
             "text-halign": "center",
             "width": 45,
@@ -358,13 +355,14 @@ ESTILO_GRAFO = [
             "font-size": 17,
             "font-weight": "bold",
             "border-width": 2,
-            "border-color": "#ffffff",
+            "border-color": COLOR_BORDE_VERTICE,
         },
     },
     {
         "selector": 'node[estado = "actual"]',
         "style": {
             "background-color": "#196d82",
+            "color": "#ffffff",
             "border-width": 4,
             "border-color": "#e17f8d",
         },
@@ -373,6 +371,7 @@ ESTILO_GRAFO = [
         "selector": 'node[estado = "impar"]',
         "style": {
             "background-color": "#7760a2",
+            "color": "#ffffff",
             "border-width": 3,
             "border-color": "#dfd5f0",
         },
@@ -391,13 +390,13 @@ ESTILO_GRAFO = [
     },
     {
         "selector": "edge",
-        "style": {"width": 3, "line-color": "#9fb3c1", "curve-style": "straight"},
+        "style": {"width": 3, "line-color": COLOR_ARISTA, "curve-style": "straight"},
     },
     {
         "selector": 'edge[estado = "arbol"]',
         "style": {
             "width": 5,
-            "line-color": "#238a80",
+            "line-color": COLOR_AGM,
         },
     },
     {
@@ -460,7 +459,7 @@ ESTILO_GRAFO = [
         "selector": 'edge[estado = "euler-recorrida"]',
         "style": {
             "width": 4.6,
-            "line-color": "#238a80",
+            "line-color": COLOR_AGM,
         },
     },
     {
@@ -618,7 +617,9 @@ def secuencia_tramo_atajo(tramo):
     return html.Div(elementos, className="gl-ch-secuencia")
 
 
-def panel_estado(paso, datos, candidato=None, animacion=0):
+def panel_estado(paso, datos, candidato=None, animacion=0, *, costo_optimo=None):
+    instancia = datos["instancia"]
+    emparejamiento = datos["emparejamiento"]
     estado = datos["pasos"][paso]
     etapa, avance = estado["etapa"], estado["avance"]
     partes = [
@@ -630,13 +631,16 @@ def panel_estado(paso, datos, candidato=None, animacion=0):
         partes.extend(
             [
                 html.P(
-                    "Partimos del mismo árbol generador mínimo construido con Kruskal.",
+                    "Partimos de un árbol generador mínimo de esta instancia, obtenido con Kruskal.",
                     className="gl-ch-mensaje",
                 ),
                 html.Div(
                     [
-                        metrica("Peso AGM", PESO_ARBOL),
-                        metrica("Aristas", "6 / 6"),
+                        metrica("Peso AGM", instancia.peso_arbol),
+                        metrica(
+                            "Aristas",
+                            f"{len(instancia.aristas_arbol)} / {len(instancia.vertices) - 1}",
+                        ),
                         metrica("Origen Euler", datos["inicio"]),
                     ],
                     className="gl-ch-metricas",
@@ -645,7 +649,7 @@ def panel_estado(paso, datos, candidato=None, animacion=0):
                 html.Div(
                     [
                         html.Span(f"{u}–{v} · {p}", className="gl-ch-chip")
-                        for u, v, p in ARISTAS_ARBOL
+                        for u, v, p in instancia.aristas_arbol
                     ],
                     className="gl-ch-chips",
                 ),
@@ -665,8 +669,8 @@ def panel_estado(paso, datos, candidato=None, animacion=0):
                 ),
                 html.Div(
                     [
-                        metrica("Impares", ", ".join(IMPARES)),
-                        metrica("Cantidad", len(IMPARES)),
+                        metrica("Impares", ", ".join(emparejamiento.impares)),
+                        metrica("Cantidad", len(emparejamiento.impares)),
                     ],
                     className="gl-ch-metricas",
                 ),
@@ -674,19 +678,19 @@ def panel_estado(paso, datos, candidato=None, animacion=0):
                 html.Div(
                     [
                         html.Span(
-                            f"{v}: {GRADOS_ARBOL[v]}",
+                            f"{v}: {instancia.grados_arbol[v]}",
                             className=(
                                 "gl-ch-chip gl-ch-chip-impar"
-                                if v in IMPARES
+                                if v in emparejamiento.impares
                                 else "gl-ch-chip"
                             ),
                         )
-                        for v in VERTICES
+                        for v in instancia.vertices
                     ],
                     className="gl-ch-chips",
                 ),
                 html.P(
-                    "Los cuatro vértices morados deben emparejarse para volver pares sus grados.",
+                    "Los vértices de grado impar se emparejan para que sus grados sean pares.",
                     className="gl-ch-nota",
                 ),
             ]
@@ -696,20 +700,24 @@ def panel_estado(paso, datos, candidato=None, animacion=0):
         partes.extend(
             [
                 html.P(
-                    "Construimos un grafo completo sobre los cuatro vértices de grado impar.",
+                    f"Construimos un grafo completo sobre los {len(emparejamiento.impares)} vértices de grado impar.",
                     className="gl-ch-mensaje",
                 ),
                 html.Div(
                     [
-                        metrica("Vértices impares", len(IMPARES)),
-                        metrica("Aristas posibles", len(ARISTAS_AUXILIAR)),
+                        metrica("Vértices impares", len(emparejamiento.impares)),
+                        metrica(
+                            "Aristas posibles", len(emparejamiento.aristas_auxiliar)
+                        ),
                     ],
                     className="gl-ch-metricas",
                 ),
                 html.P(
-                    "Los otros tres vértices se atenúan para mantener intacta la geometría del grafo.",
+                    "Los vértices de grado par se atenúan y conservan su posición.",
                     className="gl-ch-nota",
-                ),
+                )
+                if len(emparejamiento.impares) < len(instancia.vertices)
+                else None,
                 html.P(
                     "Cada arista conserva el peso original, no una distancia medida sobre el árbol.",
                     className="gl-ch-nota",
@@ -719,16 +727,19 @@ def panel_estado(paso, datos, candidato=None, animacion=0):
 
     elif etapa == "candidato":
         indice = avance if candidato is None else candidato
-        opcion = OPCIONES[indice]
+        opcion = emparejamiento.opciones[indice]
         partes.extend(
             [
                 html.P(
-                    "Selecciona una de las tres alternativas: el dibujo cambiará sin adelantar el algoritmo.",
+                    "Puedes examinar un emparejamiento sin avanzar de paso.",
                     className="gl-ch-mensaje",
                 ),
                 html.Div(
                     [
-                        metrica("Alternativa", f"{indice + 1} / {len(OPCIONES)}"),
+                        metrica(
+                            "Alternativa",
+                            f"{indice + 1} / {len(emparejamiento.opciones)}",
+                        ),
                         metrica("Costo del candidato", opcion["costo"]),
                     ],
                     className="gl-ch-metricas",
@@ -737,7 +748,7 @@ def panel_estado(paso, datos, candidato=None, animacion=0):
                 html.Div(
                     [
                         html.Span(
-                            f"{u}–{v} · {PESOS[frozenset((u, v))]}",
+                            f"{u}–{v} · {instancia.pesos[frozenset((u, v))]}",
                             className="gl-ch-chip gl-ch-chip-impar",
                         )
                         for u, v in opcion["parejas"]
@@ -745,7 +756,7 @@ def panel_estado(paso, datos, candidato=None, animacion=0):
                     className="gl-ch-chips",
                 ),
                 html.P(
-                    "Esta elección es solo una exploración. El algoritmo escogerá el costo mínimo en la siguiente etapa.",
+                    "La vista previa no cambia el emparejamiento mínimo que usará el algoritmo.",
                     className="gl-ch-nota",
                 ),
             ]
@@ -755,13 +766,18 @@ def panel_estado(paso, datos, candidato=None, animacion=0):
         partes.extend(
             [
                 html.P(
-                    "Se compararon todos los emparejamientos perfectos; elegimos el de menor peso.",
+                    (
+                        f"Hay {len(emparejamiento.indices_minimos)} emparejamientos de costo mínimo. "
+                        "Se usa el primero según el orden de las parejas."
+                        if len(emparejamiento.indices_minimos) > 1
+                        else "Se selecciona el emparejamiento perfecto de menor costo."
+                    ),
                     className="gl-ch-mensaje",
                 ),
                 html.Div(
                     [
-                        metrica("Matching mínimo", PESO_MATCHING),
-                        metrica("Alternativas", len(OPCIONES)),
+                        metrica("Matching mínimo", emparejamiento.mejor["costo"]),
+                        metrica("Alternativas", len(emparejamiento.opciones)),
                     ],
                     className="gl-ch-metricas",
                 ),
@@ -769,10 +785,10 @@ def panel_estado(paso, datos, candidato=None, animacion=0):
                 html.Div(
                     [
                         html.Span(
-                            f"{u}–{v} · {PESOS[frozenset((u, v))]}",
+                            f"{u}–{v} · {instancia.pesos[frozenset((u, v))]}",
                             className="gl-ch-chip gl-ch-chip-impar",
                         )
-                        for u, v in PAREJAS_MATCHING
+                        for u, v in emparejamiento.mejor["parejas"]
                     ],
                     className="gl-ch-chips",
                 ),
@@ -792,21 +808,24 @@ def panel_estado(paso, datos, candidato=None, animacion=0):
                 ),
                 html.Div(
                     [
-                        metrica("AGM", PESO_ARBOL),
-                        metrica("Matching", PESO_MATCHING),
-                        metrica("Multigrafo", PESO_MULTIGRAFO),
+                        metrica("AGM", instancia.peso_arbol),
+                        metrica("Matching", emparejamiento.mejor["costo"]),
+                        metrica("Multigrafo", emparejamiento.peso_multigrafo),
                     ],
                     className="gl-ch-metricas",
                 ),
                 html.Div(
-                    f"{PESO_ARBOL} + {PESO_MATCHING} = {PESO_MULTIGRAFO}",
+                    f"{instancia.peso_arbol} + {emparejamiento.mejor['costo']} = {emparejamiento.peso_multigrafo}",
                     className="gl-ch-formula",
                 ),
                 html.H4("Grados del multigrafo", className="gl-ch-seccion"),
                 html.Div(
                     [
-                        html.Span(f"{v}: {GRADOS_MULTI[v]}", className="gl-ch-chip")
-                        for v in VERTICES
+                        html.Span(
+                            f"{v}: {emparejamiento.grados_multi[v]}",
+                            className="gl-ch-chip",
+                        )
+                        for v in instancia.vertices
                     ],
                     className="gl-ch-chips",
                 ),
@@ -834,7 +853,7 @@ def panel_estado(paso, datos, candidato=None, animacion=0):
                             "Aristas recorridas", f"{avance}/{len(datos['travesias'])}"
                         ),
                         metrica("Costo acumulado", costo),
-                        metrica("Costo total", PESO_MULTIGRAFO),
+                        metrica("Costo total", emparejamiento.peso_multigrafo),
                     ],
                     className="gl-ch-metricas",
                 ),
@@ -860,10 +879,10 @@ def panel_estado(paso, datos, candidato=None, animacion=0):
                 html.Div(
                     [
                         metrica("Visitas en la lista", len(datos["euler"])),
-                        metrica("Vértices distintos", len(VERTICES)),
+                        metrica("Vértices distintos", len(instancia.vertices)),
                         metrica(
                             "Intermedias repetidas",
-                            len(datos["euler"]) - len(VERTICES) - 1,
+                            len(datos["euler"]) - len(instancia.vertices) - 1,
                         ),
                     ],
                     className="gl-ch-metricas",
@@ -934,7 +953,7 @@ def panel_estado(paso, datos, candidato=None, animacion=0):
                     clase_repetida="gl-ch-atajo-omitido",
                 ),
                 html.P(
-                    f"Costo: {PESO_MULTIGRAFO} − {ahorro} = {costo}. "
+                    f"Costo: {emparejamiento.peso_multigrafo} − {ahorro} = {costo}. "
                     "Los tramos pendientes aún no se sustituyen.",
                     className="gl-ch-nota",
                 ),
@@ -955,7 +974,10 @@ def panel_estado(paso, datos, candidato=None, animacion=0):
                     [
                         metrica("Costo final", datos["costo"] if completo else "—"),
                         metrica("Aristas dibujadas", f"{cantidad}/{total}"),
-                        metrica("Ahorro total", PESO_MULTIGRAFO - datos["costo"]),
+                        metrica(
+                            "Ahorro total",
+                            emparejamiento.peso_multigrafo - datos["costo"],
+                        ),
                     ],
                     className="gl-ch-metricas",
                 ),
@@ -964,28 +986,35 @@ def panel_estado(paso, datos, candidato=None, animacion=0):
             ]
         )
         if completo:
-            es_optimo = datos["costo"] == COSTO_OPTIMO
+            es_optimo = costo_optimo is not None and costos_iguales(
+                datos["costo"], costo_optimo
+            )
             partes.append(
                 html.Div(
                     [
                         html.Strong("Ciclo hamiltoniano construido"),
                         html.P(
-                            f"Se visitaron {len(VERTICES)} vértices exactamente una vez y se volvió al origen. "
-                            f"Costo: {datos['costo']} ≤ {PESO_MULTIGRAFO}."
+                            f"Se visitaron {len(instancia.vertices)} vértices exactamente una vez y se volvió al origen. "
+                            f"El ciclo cuesta {datos['costo']}. El multigrafo euleriano cuesta "
+                            f"{instancia.peso_arbol} (AGM) + {emparejamiento.mejor['costo']} (emparejamiento mínimo) "
+                            f"= {emparejamiento.peso_multigrafo}. Los atajos métricos mantienen o reducen ese costo."
                         ),
                         html.P(
                             (
-                                f"Para este origen coincide con el óptimo exacto ({COSTO_OPTIMO}). "
+                                f"Para este origen coincide con el óptimo exacto ({costo_optimo}). "
                                 if es_optimo
-                                else f"El óptimo exacto de esta instancia es {COSTO_OPTIMO}. "
+                                else f"El óptimo exacto de esta instancia es {costo_optimo}. "
+                                if costo_optimo is not None
+                                else MENSAJE_SIN_OPTIMO + ". "
                             )
-                            + "En general, Christofides tiene una garantía de aproximación 3/2 "
-                            "para el TSP métrico; no siempre alcanza el óptimo."
+                            + "La garantía teórica de Christofides para el TSP métrico es que el "
+                            "ciclo obtenido cuesta como máximo 3/2 del óptimo."
                         ),
                     ],
                     className="gl-ch-conclusion",
                 )
             )
+            partes.append(accion_continuar("christofides", inicio=datos["inicio"]))
 
     return partes
 
@@ -1014,14 +1043,32 @@ def leyenda(etapa):
     ]
 
 
-def crear_pagina(paso_inicial=0, inicio_inicial="a"):
-    inicio_inicial = inicio_inicial if inicio_inicial in VERTICES else VERTICES[0]
-    datos = obtener_datos(inicio_inicial)
+def crear_pagina(paso_inicial=0, inicio_inicial="a", *, grafo=None, memoria=None):
+    emparejamiento = (
+        REFERENCIA
+        if grafo is None
+        else preparar_emparejamiento(preparar_instancia(grafo))
+    )
+    instancia = emparejamiento.instancia
+    if memoria is not None:
+        inicio_inicial, paso_inicial = leer_progreso(
+            memoria, "christofides", grafo, instancia.vertices
+        )
+    inicio_inicial = (
+        inicio_inicial
+        if inicio_inicial in instancia.vertices
+        else instancia.vertices[0]
+    )
+    datos = obtener_datos(inicio_inicial, emparejamiento=emparejamiento)
     paso_inicial = max(0, min(len(datos["pasos"]) - 1, int(paso_inicial)))
     etapa_inicial = datos["pasos"][paso_inicial]["etapa"]
     candidato_inicial = (
         datos["pasos"][paso_inicial]["avance"] if etapa_inicial == "candidato" else 0
     )
+    vista_previa = leer_candidato(memoria, grafo, inicio_inicial, paso_inicial)
+    if etapa_inicial == "candidato" and vista_previa is not None:
+        if 0 <= vista_previa < len(emparejamiento.opciones):
+            candidato_inicial = vista_previa
     ultimo = len(datos["pasos"]) - 1
     return html.Div(
         [
@@ -1029,6 +1076,7 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
             dcc.Store(id="christofides-origen-previo", data=inicio_inicial),
             dcc.Store(id="christofides-animacion", data=0),
             dcc.Store(id="christofides-candidato", data=candidato_inicial),
+            dcc.Store(id="christofides-opcion-elegida"),
             dcc.Interval(
                 id="christofides-intervalo", interval=560, n_intervals=0, disabled=True
             ),
@@ -1057,8 +1105,8 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                     ),
                     html.Div(
                         [
-                            html.Span("7 vértices"),
-                            html.Span(f"AGM: {PESO_ARBOL}"),
+                            html.Span(f"{len(instancia.vertices)} vértices"),
+                            html.Span(f"AGM: {instancia.peso_arbol}"),
                             html.Span("Matching de peso mínimo"),
                             html.Button(
                                 "Ver código Python",
@@ -1068,7 +1116,7 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                                 },
                                 n_clicks=0,
                                 type="button",
-                                className="gl-ver-codigo",
+                                className="gl-ver-codigo gl-abrir-codigo",
                             ),
                         ],
                         className="gl-ch-etiquetas",
@@ -1080,60 +1128,12 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                 [
                     html.Div(
                         [
-                            html.Div(
-                                [
-                                    html.Div(
-                                        [
-                                            html.Strong(
-                                                "Tu decisión",
-                                                className="gl-ch-decision-distintivo",
-                                            ),
-                                            html.Div(
-                                                [
-                                                    html.Span(
-                                                        "Elige el vértice inicial:",
-                                                        className="gl-ch-decision-pregunta",
-                                                    ),
-                                                    html.Div(
-                                                        dcc.RadioItems(
-                                                            id="christofides-inicio",
-                                                            options=[
-                                                                {"label": v, "value": v}
-                                                                for v in VERTICES
-                                                            ],
-                                                            value=inicio_inicial,
-                                                            className="gl-ch-decision-opciones",
-                                                            labelStyle={
-                                                                "display": "inline-flex",
-                                                                "alignItems": "center",
-                                                                "justifyContent": "center",
-                                                            },
-                                                        ),
-                                                        role="group",
-                                                        **{
-                                                            "aria-label": "Elige el vértice inicial"
-                                                        },
-                                                    ),
-                                                ],
-                                                className="gl-ch-decision-seleccion",
-                                            ),
-                                        ],
-                                        className="gl-ch-decision-fila",
-                                    ),
-                                    html.P(
-                                        [
-                                            html.Span(
-                                                "ⓘ",
-                                                className="gl-ch-decision-info",
-                                                **{"aria-hidden": "true"},
-                                            ),
-                                            "El AGM y el matching no cambian. Tu elección puede modificar "
-                                            "el recorrido euleriano y el costo del ciclo final.",
-                                        ],
-                                        className="gl-ch-decision-ayuda",
-                                    ),
-                                ],
-                                className="gl-ch-decision",
+                            selector_origen(
+                                "christofides-inicio",
+                                "gl-ch",
+                                instancia.vertices,
+                                inicio_inicial,
+                                "El origen puede modificar el recorrido y su costo, pero no el AGM ni el emparejamiento.",
                             ),
                             html.Section(
                                 [
@@ -1272,6 +1272,9 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                                     candidato=candidato_inicial
                                     if etapa_inicial == "candidato"
                                     else None,
+                                    costo_optimo=obtener_optimo_exacto(grafo)[0]
+                                    if etapa_inicial == "final"
+                                    else None,
                                 ),
                                 id="christofides-panel-estado",
                             ),
@@ -1304,13 +1307,19 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                                                     className="gl-ch-opcion-costo",
                                                 ),
                                                 html.Span(
-                                                    "Mínimo"
-                                                    if i == INDICE_MEJOR
+                                                    "Elegido"
+                                                    if i == emparejamiento.indice_mejor
+                                                    else "Mínimo"
+                                                    if i
+                                                    in emparejamiento.indices_minimos
                                                     else "",
                                                     className="gl-ch-opcion-badge",
                                                 ),
                                             ],
-                                            id=f"christofides-opcion-{i}",
+                                            id={
+                                                "type": "christofides-opcion",
+                                                "indice": i,
+                                            },
                                             n_clicks=0,
                                             type="button",
                                             className="gl-ch-opcion gl-ch-opcion-activa"
@@ -1318,7 +1327,9 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                                             and i == candidato_inicial
                                             else "gl-ch-opcion",
                                         )
-                                        for i, opcion in enumerate(OPCIONES)
+                                        for i, opcion in enumerate(
+                                            emparejamiento.opciones
+                                        )
                                     ],
                                 ],
                                 id="christofides-explorador",
@@ -1333,8 +1344,7 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                 className="gl-ch-distribucion",
             ),
             html.P(
-                "Mismo grafo métrico que Kruskal y Doble árbol. Los pesos no dependen de "
-                "la ubicación de los vértices.",
+                "Los pesos no dependen de la ubicación de los vértices.",
                 className="gl-ch-nota-final",
             ),
         ],
@@ -1343,6 +1353,33 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
 
 
 def registrar_callbacks(app):
+    opcion = {"type": "christofides-opcion", "indice": ALL}
+
+    @app.callback(
+        Output("christofides-opcion-elegida", "data"),
+        Input(opcion, "n_clicks"),
+        prevent_initial_call=True,
+    )
+    def elegir_opcion(_clicks):
+        ident = ctx.triggered_id
+        clic = ctx.triggered[0].get("value")
+        if not isinstance(ident, dict) or not clic:
+            return no_update
+        return {"indice": ident["indice"], "clic": clic}
+
+    @app.callback(
+        Output(opcion, "className"),
+        Input("christofides-candidato", "data"),
+        State(opcion, "id"),
+    )
+    def marcar_opcion(candidato, ids):
+        return [
+            "gl-ch-opcion gl-ch-opcion-activa"
+            if ident["indice"] == candidato
+            else "gl-ch-opcion"
+            for ident in ids
+        ]
+
     @app.callback(
         Output("christofides-paso", "data"),
         Output("christofides-origen-previo", "data"),
@@ -1360,21 +1397,21 @@ def registrar_callbacks(app):
         Output("christofides-reproducir", "style"),
         Output("christofides-intervalo", "disabled"),
         Output("christofides-explorador", "className"),
-        *[
-            Output(f"christofides-opcion-{i}", "className")
-            for i in range(len(OPCIONES))
-        ],
+        Output("graphlab-ejecucion", "data", allow_duplicate=True),
         Input("christofides-anterior", "n_clicks"),
         Input("christofides-siguiente", "n_clicks"),
         Input("christofides-reiniciar", "n_clicks"),
         Input("christofides-reproducir", "n_clicks"),
         Input("christofides-inicio", "value"),
         Input("christofides-intervalo", "n_intervals"),
-        *[Input(f"christofides-opcion-{i}", "n_clicks") for i in range(len(OPCIONES))],
+        Input("christofides-opcion-elegida", "data"),
         State("christofides-paso", "data"),
         State("christofides-animacion", "data"),
         State("christofides-candidato", "data"),
         State("christofides-origen-previo", "data"),
+        State("graphlab-grafo-activo", "data"),
+        State("graphlab-ejecucion", "data"),
+        prevent_initial_call="initial_duplicate",
     )
     def actualizar_christofides(
         anterior,
@@ -1383,27 +1420,55 @@ def registrar_callbacks(app):
         reproducir,
         inicio,
         intervalos,
-        *opciones_y_estados,
+        opcion_elegida,
+        paso,
+        animacion,
+        candidato,
+        origen_previo,
+        grafo,
+        memoria,
     ):
-        numero_opciones = len(OPCIONES)
-        paso, animacion, candidato, origen_previo = opciones_y_estados[numero_opciones:]
-        if inicio not in VERTICES:
-            inicio = VERTICES[0]
-        datos = obtener_datos(inicio)
+        emparejamiento = (
+            REFERENCIA
+            if grafo is None
+            else preparar_emparejamiento(preparar_instancia(grafo))
+        )
+        instancia = emparejamiento.instancia
+        numero_opciones = len(emparejamiento.opciones)
+        if inicio not in instancia.vertices:
+            inicio = instancia.vertices[0]
+        datos = obtener_datos(inicio, emparejamiento=emparejamiento)
         ultimo = len(datos["pasos"]) - 1
         total = len(datos["circuito"]) - 1
         paso = max(0, min(ultimo, paso if isinstance(paso, int) else 0))
         animacion = max(
             0, min(total + 1, animacion if isinstance(animacion, int) else 0)
         )
+        candidato_anterior = candidato
         candidato = max(
             0, min(numero_opciones - 1, candidato if isinstance(candidato, int) else 0)
         )
         activador = ctx.triggered_id
+        vista_previa_cambiada = False
 
-        if (activador == "christofides-reiniciar" and reiniciar) or (
-            activador == "christofides-inicio" and inicio != origen_previo
-        ):
+        if activador == "christofides-inicio" and inicio != origen_previo:
+            _, guardado = leer_progreso(
+                memoria, "christofides", grafo, instancia.vertices, origen=inicio
+            )
+            paso, animacion = max(0, min(ultimo, guardado)), 0
+            candidato = (
+                datos["pasos"][paso]["avance"]
+                if datos["pasos"][paso]["etapa"] == "candidato"
+                else 0
+            )
+            vista_previa = leer_candidato(memoria, grafo, inicio, paso)
+            if (
+                datos["pasos"][paso]["etapa"] == "candidato"
+                and vista_previa is not None
+            ):
+                if 0 <= vista_previa < numero_opciones:
+                    candidato = vista_previa
+        elif activador == "christofides-reiniciar" and reiniciar:
             paso, animacion, candidato = 0, 0, 0
         elif activador == "christofides-anterior" and anterior:
             paso, animacion = max(0, paso - 1), 0
@@ -1413,14 +1478,17 @@ def registrar_callbacks(app):
             animacion = 0
         elif activador == "christofides-intervalo" and intervalos and paso == ultimo:
             animacion = min(total + 1, animacion + 1)
-        elif (
-            isinstance(activador, str)
-            and activador.startswith("christofides-opcion-")
-            and ctx.triggered[0].get("value")
+        elif activador == "christofides-opcion-elegida" and isinstance(
+            opcion_elegida, dict
         ):
-            nuevo = int(activador.rsplit("-", 1)[-1])
-            if datos["pasos"][paso]["etapa"] == "candidato":
+            nuevo = opcion_elegida.get("indice")
+            if (
+                datos["pasos"][paso]["etapa"] == "candidato"
+                and type(nuevo) is int
+                and 0 <= nuevo < numero_opciones
+            ):
                 candidato = nuevo
+                vista_previa_cambiada = True
 
         etapa = datos["pasos"][paso]["etapa"]
         if (
@@ -1431,20 +1499,20 @@ def registrar_callbacks(app):
         final = paso == ultimo
         animar = final and animacion < total + 1
         elegido = candidato if etapa == "candidato" else None
-        clases = [
-            "gl-ch-opcion gl-ch-opcion-activa"
-            if etapa == "candidato" and i == candidato
-            else "gl-ch-opcion"
-            for i in range(numero_opciones)
-        ]
         return (
             paso,
             inicio,
             animacion,
-            candidato,
+            candidato if candidato != candidato_anterior else no_update,
             construir_elementos(paso, datos, candidato=elegido, animacion=animacion),
             etapas_visuales(etapa),
-            panel_estado(paso, datos, candidato=elegido, animacion=animacion),
+            panel_estado(
+                paso,
+                datos,
+                candidato=elegido,
+                animacion=animacion,
+                costo_optimo=obtener_optimo_exacto(grafo)[0] if final else None,
+            ),
             leyenda(etapa),
             f"Paso {paso} de {ultimo}",
             {"width": f"{100 * paso / ultimo:.1f}%"},
@@ -1456,7 +1524,24 @@ def registrar_callbacks(app):
             "gl-ch-explorador"
             if etapa == "candidato"
             else "gl-ch-explorador gl-ch-oculto",
-            *clases,
+            guardar_progreso(
+                memoria,
+                "christofides",
+                grafo,
+                instancia.vertices,
+                inicio,
+                paso,
+                candidato=elegido,
+            )
+            if vista_previa_cambiada
+            or activador
+            in (
+                "christofides-inicio",
+                "christofides-anterior",
+                "christofides-siguiente",
+                "christofides-reiniciar",
+            )
+            else no_update,
         )
 
     @app.callback(

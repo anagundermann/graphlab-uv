@@ -173,7 +173,7 @@
 }
 
 .pagina-kruskal .gl-kr-punto-verde {
-    background: #238a80;
+    background: var(--gl-agm);
 }
 
 .pagina-kruskal .gl-kr-punto-rojo {
@@ -181,7 +181,7 @@
 }
 
 .pagina-kruskal .gl-kr-punto-gris {
-    background: #aebdcc;
+    background: var(--gl-arista-normal);
 }
 
 .pagina-kruskal .gl-kr-inspeccion {
@@ -234,7 +234,7 @@
 
 .pagina-kruskal .gl-kr-progreso-valor {
     height: 100%;
-    background: #238a80;
+    background: var(--gl-agm);
     border-radius: 10px;
     transition: width .18s ease;
 }
@@ -482,6 +482,13 @@
     color: #9b727a;
 }
 
+/* Rechazada en el paso actual: prevalece el rojo sobre el verde general. */
+.pagina-kruskal .gl-kr-tabla .gl-kr-fila-actual.gl-kr-fila-rechazada td {
+    background: #fce8e9;
+    color: #aa3545;
+    font-weight: 760;
+}
+
 .pagina-kruskal .gl-kr-nota {
     margin: 11px 2px 0;
     color: #8a98a5;
@@ -497,7 +504,7 @@
         align-items: start;
     }
 
-    .pagina-kruskal .gl-kr-etiquetas {
+    .pagina-kruskal .gl-kr-etiquetas > span {
         display: none;
     }
 }
@@ -513,6 +520,15 @@
 }
 
 @media (max-width: 540px) {
+    .pagina-kruskal .gl-kr-intro {
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .pagina-kruskal .gl-kr-etiquetas {
+        justify-content: flex-start;
+    }
+
 
     .pagina-kruskal .gl-kr-panel-grafo,
     .pagina-kruskal .gl-kr-panel-estado {
@@ -687,7 +703,7 @@
 }
 
 .pagina-kruskal .gl-kr-leyenda .gl-kr-punto-verde {
-    border-top-color: #238a80;
+    border-top-color: var(--gl-agm);
 }
 
 .pagina-kruskal .gl-kr-leyenda .gl-kr-punto-rojo {
@@ -696,7 +712,7 @@
 }
 
 .pagina-kruskal .gl-kr-leyenda .gl-kr-punto-gris {
-    border-top-color: #aebdcc;
+    border-top-color: var(--gl-arista-normal);
     border-top-style: dotted;
 }
 

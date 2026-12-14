@@ -92,7 +92,7 @@
 }
 
 .gl-codigo-visor {
-    border-color: #263f55;
+    border-color: var(--gl-carbon-borde);
 }
 
 .gl-codigo-barra {
@@ -102,8 +102,8 @@
     justify-content: space-between;
     gap: 10px;
     padding: 0 15px;
-    background: #233448;
-    border-bottom: 1px solid #405265;
+    background: var(--gl-carbon-elevado);
+    border-bottom: 1px solid var(--gl-carbon-borde);
 }
 
 .gl-codigo-barra-archivo {
@@ -141,10 +141,10 @@
     position: relative;
     height: clamp(405px, 64dvh, 770px);
     overflow: auto;
-    background: #172636;
+    background: var(--gl-carbon-profundo);
     color: #e1e9f2;
     padding: 14px 0 20px;
-    scrollbar-color: #536a7b #172636;
+    scrollbar-color: #596570 var(--gl-carbon-profundo);
     scrollbar-width: thin;
     tab-size: 4;
 }
@@ -159,7 +159,7 @@
 }
 
 .gl-codigo-linea:hover {
-    background: #23394a;
+    background: var(--gl-carbon-elevado);
 }
 
 .gl-codigo-linea-activa {
@@ -223,7 +223,7 @@
 }
 
 .gl-codigo-pie-editor {
-    background: #223347;
+    background: var(--gl-carbon-elevado);
     color: #adc0cc;
     padding: 9px 14px;
     display: flex;
@@ -283,8 +283,8 @@
     margin: 0 .08em;
     padding: .06em .35em;
     border-radius: 5px;
-    border: 1px solid #3c5267;
-    background: #203449;
+    border: 1px solid var(--gl-carbon-borde);
+    background: var(--gl-carbon);
     color: #e0e8f1;
     font: 600 .90em/1.35 "Cascadia Code", "Fira Code", "Consolas", monospace;
     white-space: nowrap;
@@ -364,6 +364,22 @@
     background: #e9f1f6;
     color: #284d66;
     border-color: #789bb1;
+}
+
+.gl-ver-codigo.gl-abrir-codigo {
+    background: var(--gl-carbon);
+    border-color: var(--gl-carbon-borde);
+    color: #f2f6fa;
+}
+
+.gl-ver-codigo.gl-abrir-codigo:hover {
+    background: var(--gl-carbon-hover);
+    color: #ffffff;
+}
+
+.gl-ver-codigo.gl-abrir-codigo:focus-visible {
+    outline: 2px solid #2582a2;
+    outline-offset: 2px;
 }
 
 .pagina-kruskal .gl-kr-etiquetas .gl-ver-codigo,
@@ -463,22 +479,9 @@
 }
 
 /* ==========================================
-   GRAPHLAB UV · SCROLL SIN BARRA VISIBLE
+   GRAPHLAB UV · DESPLAZAMIENTO DE LA PÁGINA
    ========================================== */
 
-/* Firefox */
-html,
-body {
-    scrollbar-width: none;
-}
-
-/* Chrome, Edge y Safari */
-html::-webkit-scrollbar,
-body::-webkit-scrollbar {
-    display: none;
-}
-
-/* Mantener desplazamiento vertical */
 html,
 body {
     overflow-y: auto;

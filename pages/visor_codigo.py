@@ -5,12 +5,25 @@ import re
 from dash import html, dcc, Input, Output, State, ctx, no_update
 import dash_bootstrap_components as dbc
 
-from models.grafo_data import VERTICES
-from models.analizador_codigo import NOMBRES, estado, fragmentos_coloreados
+from models.analizador_codigo import (
+    NOMBRES,
+    VISTAS_CODIGO,
+    estado,
+    fragmentos_coloreados,
+    leer_codigo,
+)
+from models.grafo_activo import (
+    avance_kruskal,
+    diagnosticar_instancia_activa,
+    leer_paso_kruskal,
+)
+from models.kruskal import ULTIMO_PASO, calcular_pasos
+from models.instancia_tsp import preparar_instancia
+from models.progreso_tsp import guardar_progreso, leer_candidato, leer_progreso
 
 
 def crear_pagina(algoritmo="kruskal"):
-    if algoritmo not in NOMBRES:
+    if algoritmo not in VISTAS_CODIGO:
         algoritmo = "kruskal"
     return html.Div(
         [
@@ -22,7 +35,7 @@ def crear_pagina(algoritmo="kruskal"):
                                 "EXPLORADOR DE CÓDIGO FUENTE",
                                 className="gl-codigo-eyebrow",
                             ),
-                            html.H2("Código Python de los algoritmos"),
+                            html.H2("Código Python de GraphLab UV"),
                             html.P(
                                 "Las líneas destacadas corresponden al paso de ejecución seleccionado."
                             ),
@@ -31,7 +44,7 @@ def crear_pagina(algoritmo="kruskal"):
                     html.Div(
                         [
                             html.Label(
-                                "Seleccionar algoritmo", htmlFor="codigo-algoritmo"
+                                "Seleccionar módulo", htmlFor="codigo-algoritmo"
                             ),
                             dcc.Dropdown(
                                 id="codigo-algoritmo",
@@ -40,7 +53,7 @@ def crear_pagina(algoritmo="kruskal"):
                                 searchable=False,
                                 options=[
                                     {"label": nombre, "value": clave}
-                                    for clave, nombre in NOMBRES.items()
+                                    for clave, nombre in VISTAS_CODIGO.items()
                                 ],
                             ),
                         ],
@@ -248,14 +261,6 @@ def resaltar_python_en_texto(texto):
     return resultado
 
 
-def actualizar_progreso(memoria, algoritmo, paso, inicio="a"):
-    """Actualizar inmutablemente solo el algoritmo seleccionado."""
-    memoria = dict(memoria or {})
-    ultimo = estado(algoritmo, paso, inicio)["total"]
-    memoria[algoritmo] = {"paso": max(0, min(ultimo, int(paso))), "inicio": inicio}
-    return memoria
-
-
 def registrar_callbacks(app):
     @app.callback(
         Output("codigo-lineas", "children"),
@@ -273,59 +278,124 @@ def registrar_callbacks(app):
         Output("codigo-ir-termino", "style"),
         Input("codigo-algoritmo", "value"),
         Input("graphlab-ejecucion", "data"),
+        Input("kruskal-paso", "data"),
+        State("graphlab-grafo-activo", "data"),
     )
-    def mostrar_codigo(algoritmo, memoria):
-        if algoritmo not in NOMBRES:
+    def mostrar_codigo(algoritmo, memoria, progreso_kruskal, grafo):
+        if algoritmo not in VISTAS_CODIGO:
             algoritmo = "kruskal"
-        anterior = (memoria or {}).get(algoritmo, {})
-        datos = estado(
-            algoritmo, anterior.get("paso", 0), anterior.get("inicio", VERTICES[0])
+        invalido = False
+        try:
+            if algoritmo == "kruskal":
+                datos = estado(
+                    algoritmo, leer_paso_kruskal(progreso_kruskal, grafo), grafo=grafo
+                )
+            elif algoritmo == "tsp_optimo":
+                datos = estado(algoritmo, grafo=grafo)
+            else:
+                vertices = preparar_instancia(grafo).vertices
+                inicio, paso = leer_progreso(memoria, algoritmo, grafo, vertices)
+                candidato = (
+                    leer_candidato(memoria, grafo, inicio, paso)
+                    if algoritmo == "christofides"
+                    else None
+                )
+                datos = estado(
+                    algoritmo, paso, inicio, grafo=grafo, candidato=candidato
+                )
+        except ValueError as exc:
+            datos = {
+                "codigo": leer_codigo(algoritmo),
+                "marcas": [],
+                "paso": 0,
+                "total": 0,
+                "titulo": "Traza no disponible",
+                "explicacion": str(exc),
+                "aplicacion": "",
+                "etapa": "",
+            }
+            invalido = True
+        marcador = (
+            f"{algoritmo}:{datos['paso']}:{datos['marcas'][0][0]}"
+            if datos["marcas"]
+            else ""
         )
-        linea_principal = datos["marcas"][0][0]
+        contador = (
+            "Traza no disponible"
+            if invalido
+            else f"Paso {datos['paso']} de {datos['total']} · {datos['etapa']}"
+        )
+        if algoritmo in ("doble_arbol", "christofides", "comparacion") and not invalido:
+            contador += f" · Origen {datos['inicio']}"
         return (
             crear_lineas(datos["codigo"], datos["marcas"]),
             f"models/{algoritmo}.py",
             f"{len(datos['codigo'].splitlines())} líneas",
             datos["codigo"],
-            f"Paso {datos['paso']} de {datos['total']} · {datos['etapa']}",
+            contador,
             {"width": f"{100 * datos['paso'] / max(1, datos['total']):.1f}%"},
             datos["titulo"],
             resaltar_python_en_texto(datos["explicacion"]),
             resaltar_python_en_texto(datos["aplicacion"]),
             datos["paso"] == 0,
-            datos["paso"] == datos["total"],
-            f"{algoritmo}:{datos['paso']}:{linea_principal}",
+            invalido or datos["paso"] == datos["total"],
+            marcador,
             {"display": "inline-flex"}
-            if algoritmo == "kruskal" and datos["paso"] == datos["total"]
+            if algoritmo == "kruskal"
+            and not invalido
+            and datos["paso"] == datos["total"]
             else {"display": "none"},
         )
 
     @app.callback(
         Output("graphlab-ejecucion", "data", allow_duplicate=True),
+        Output("kruskal-paso", "data", allow_duplicate=True),
         Input("codigo-anterior", "n_clicks"),
         Input("codigo-siguiente", "n_clicks"),
         Input("codigo-reiniciar", "n_clicks"),
         State("codigo-algoritmo", "value"),
         State("graphlab-ejecucion", "data"),
+        State("kruskal-paso", "data"),
+        State("graphlab-grafo-activo", "data"),
         prevent_initial_call=True,
     )
-    def recorrer_codigo(anterior, siguiente, reiniciar, algoritmo, memoria):
+    def recorrer_codigo(
+        anterior, siguiente, reiniciar, algoritmo, memoria, progreso_kruskal, grafo
+    ):
         activador = ctx.triggered_id
         if activador not in ("codigo-anterior", "codigo-siguiente", "codigo-reiniciar"):
-            return no_update
+            return no_update, no_update
         if not ctx.triggered[0].get("value"):
-            return no_update
+            return no_update, no_update
         if algoritmo not in NOMBRES:
-            return no_update
-        guardado = (memoria or {}).get(algoritmo, {})
-        p = int(guardado.get("paso", 0))
-        origen = guardado.get("inicio", VERTICES[0])
-        p = (
-            0
-            if activador == "codigo-reiniciar"
-            else p + (1 if activador == "codigo-siguiente" else -1)
-        )
-        return actualizar_progreso(memoria, algoritmo, p, origen)
+            return no_update, no_update
+        desplazamiento = {
+            "codigo-anterior": -1,
+            "codigo-siguiente": 1,
+            "codigo-reiniciar": None,
+        }[activador]
+        if algoritmo == "kruskal":
+            try:
+                if grafo is not None:
+                    diagnosticar_instancia_activa(grafo)
+                ultimo = (
+                    ULTIMO_PASO if grafo is None else len(calcular_pasos(grafo)) - 1
+                )
+                return no_update, avance_kruskal(
+                    progreso_kruskal, grafo, desplazamiento, ultimo
+                )
+            except ValueError:
+                return no_update, no_update
+        try:
+            vertices = preparar_instancia(grafo).vertices
+            inicio, paso = leer_progreso(memoria, algoritmo, grafo, vertices)
+            siguiente_paso = 0 if desplazamiento is None else paso + desplazamiento
+            datos = estado(algoritmo, siguiente_paso, inicio, grafo=grafo)
+            return guardar_progreso(
+                memoria, algoritmo, grafo, vertices, inicio, datos["paso"]
+            ), no_update
+        except ValueError:
+            return no_update, no_update
 
     # Navega dentro del panel con desplazamiento suave, sin mover la página completa.
     app.clientside_callback(

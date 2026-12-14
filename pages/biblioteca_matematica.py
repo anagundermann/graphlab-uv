@@ -4,6 +4,14 @@ from dash import ALL, Input, Output, ctx, dcc, html, no_update
 import dash_bootstrap_components as dbc
 import dash_cytoscape as cyto
 
+from components.paleta_grafos import (
+    COLOR_AGM,
+    COLOR_ARISTA,
+    COLOR_BORDE_VERTICE,
+    COLOR_ETIQUETA_VERTICE,
+    COLOR_VERTICE,
+)
+
 from models.biblioteca_data import CATEGORIAS, CONCEPTOS
 
 
@@ -113,8 +121,10 @@ ESTILO_FIGURA = [
         "selector": "node",
         "style": {
             "label": "data(label)",
-            "background-color": "#377b99",
-            "color": "#ffffff",
+            "background-color": COLOR_VERTICE,
+            "border-color": COLOR_BORDE_VERTICE,
+            "border-width": 2,
+            "color": COLOR_ETIQUETA_VERTICE,
             "font-size": 16,
             "font-weight": "bold",
             "text-valign": "center",
@@ -123,12 +133,15 @@ ESTILO_FIGURA = [
             "height": 38,
         },
     },
-    {"selector": "node.grupo-derecha", "style": {"background-color": "#816da8"}},
+    {
+        "selector": "node.grupo-derecha",
+        "style": {"background-color": "#816da8", "border-width": 0, "color": "#ffffff"},
+    },
     {
         "selector": "edge",
-        "style": {"line-color": "#bfccd6", "width": 2.5, "curve-style": "bezier"},
+        "style": {"line-color": COLOR_ARISTA, "width": 2.5, "curve-style": "bezier"},
     },
-    {"selector": "edge.destacada", "style": {"line-color": "#238a80", "width": 4.5}},
+    {"selector": "edge.destacada", "style": {"line-color": COLOR_AGM, "width": 4.5}},
     {"selector": "edge.corte", "style": {"line-color": "#c58a35", "width": 5}},
     {
         "selector": "edge.atajo",

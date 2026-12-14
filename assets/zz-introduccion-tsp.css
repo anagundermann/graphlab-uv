@@ -316,12 +316,71 @@
     padding: 13px 15px;
     border: 1px solid #e1e9ef;
     border-radius: 11px;
-    background: #fafcfd;
+    background: var(--gl-surface);
 }
 
 .gl-portada-paso-base {
-    background: #eef5f8;
+    position: relative;
     border-color: #d7e5ee;
+    transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+
+.gl-portada-paso-base:is(:hover, :focus-within) {
+    transform: translateY(-4px);
+    border-color: #a1c2d3;
+    box-shadow: 0 8px 18px rgba(32, 60, 76, .14);
+}
+
+.gl-portada-paso-base:has(:focus-visible) {
+    outline: 2px solid #2582a2;
+    outline-offset: 3px;
+}
+
+.gl-portada-paso-pie {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px 12px;
+    margin-top: 8px;
+}
+
+.gl-portada-paso-pie .gl-portada-paso-garantia {
+    margin: 0;
+}
+
+.gl-portada-paso-inicio {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: #215a73;
+    font: inherit;
+    font-size: .75rem;
+    font-weight: 750;
+    cursor: pointer;
+}
+
+.gl-portada-paso-inicio::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+}
+
+@media (hover: hover) {
+    .gl-portada-paso-base:not(:hover, :focus-within) .gl-portada-paso-inicio {
+        color: transparent;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .gl-portada-paso-base {
+        transition: none;
+    }
+
+    .gl-portada-paso-base:is(:hover, :focus-within) {
+        transform: none;
+    }
 }
 
 .gl-portada-paso-meta {

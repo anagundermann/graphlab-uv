@@ -4,19 +4,22 @@ Los calculos matematicos permanecen en models/doble_arbol.py.
 Este modulo dibuja exclusivamente el estado correspondiente al paso actual.
 """
 
-from dash import html, dcc, Input, Output, State, ctx
+from dash import html, dcc, Input, Output, State, ctx, no_update
 import dash_bootstrap_components as dbc
 import dash_cytoscape as cyto
 
-from models.grafo_data import VERTICES, POSICIONES
-from models.doble_arbol import (
-    ARISTAS_ARBOL,
-    PESOS,
-    PESO_ARBOL,
-    PESO_DOBLE,
-    DATOS_REFERENCIA,
-    obtener_datos,
+from components.continuacion import accion_continuar
+from components.paleta_grafos import (
+    COLOR_AGM,
+    COLOR_ARISTA,
+    COLOR_BORDE_VERTICE,
+    COLOR_ETIQUETA_VERTICE,
+    COLOR_VERTICE,
 )
+from components.selector_origen import selector_origen
+from models.doble_arbol import REFERENCIA, obtener_datos
+from models.instancia_tsp import costos_iguales, preparar_instancia
+from models.progreso_tsp import guardar_progreso, leer_progreso
 
 
 ETAPAS = [
@@ -28,9 +31,6 @@ ETAPAS = [
     ("final", "Ciclo final"),
 ]
 
-# Las orientaciones canonicas solo controlan la geometria de las copias.
-ARISTAS_CANONICAS = {frozenset((u, v)): (u, v, peso) for u, v, peso in ARISTAS_ARBOL}
-
 
 def segmentos_tras_atajos(datos, cantidad):
     """Describir la caminata real tras aplicar los primeros `cantidad` atajos.
@@ -38,6 +38,7 @@ def segmentos_tras_atajos(datos, cantidad):
     Un atajo reemplaza un tramo contiguo de la caminata euleriana. Las aristas
     todavia no sustituidas siguen presentes: NO se anticipa el ciclo final.
     """
+    instancia = datos["instancia"]
     atajos = datos["atajos"]
     cantidad = max(0, min(cantidad, len(atajos)))
     euler = datos["euler"]
@@ -89,7 +90,7 @@ def segmentos_tras_atajos(datos, cantidad):
         raise ValueError("El recorrido intermedio no regresa al origen.")
     costo = sum(segmento["peso"] for segmento in segmentos)
     ahorro = sum(a["ahorro"] for a in atajos[:cantidad])
-    if costo != PESO_DOBLE - ahorro:
+    if not costos_iguales(costo + ahorro, instancia.peso_doble):
         raise ValueError("El costo intermedio no concuerda con los atajos.")
     if cantidad == len(atajos) and secuencia != datos["circuito"]:
         raise ValueError("La ultima visualizacion no coincide con el ciclo final.")
@@ -168,6 +169,7 @@ def secuencia_tramo_atajo(tramo):
 
 
 def construir_elementos(paso, datos, animacion=0):
+    instancia = datos["instancia"]
     """Grafo con posiciones fijas y transformacion estrictamente progresiva."""
     etapa_actual = datos["pasos"][paso]
     etapa = etapa_actual["etapa"]
@@ -178,7 +180,7 @@ def construir_elementos(paso, datos, animacion=0):
     elif etapa == "atajo":
         actual = datos["atajos"][avance - 1]["destino"]
     elif etapa == "final":
-        actual = datos["circuito"][min(animacion, len(VERTICES))]
+        actual = datos["circuito"][min(animacion, len(instancia.vertices))]
 
     elementos = [
         {
@@ -188,13 +190,13 @@ def construir_elementos(paso, datos, animacion=0):
                 "estado": "actual" if v == actual else "normal",
                 "origen": "si" if v == datos["inicio"] else "no",
             },
-            "position": POSICIONES[v].copy(),
+            "position": instancia.posiciones[v].copy(),
         }
-        for v in VERTICES
+        for v in instancia.vertices
     ]
 
     if etapa == "arbol":
-        for u, v, peso in ARISTAS_ARBOL:
+        for u, v, peso in instancia.aristas_arbol:
             agregar_arista(
                 elementos, f"arbol-{u}-{v}", u, v, peso, "arbol", tipo="Árbol mínimo"
             )
@@ -208,7 +210,7 @@ def construir_elementos(paso, datos, animacion=0):
         if etapa == "euler":
             travesia_actual = datos["travesias"][avance - 1]
 
-        for u, v, peso in ARISTAS_ARBOL:
+        for u, v, peso in instancia.aristas_arbol:
             for copia in (1, 2):
                 identificador = f"doble-{u}-{v}-{copia}"
                 estado = (
@@ -236,7 +238,7 @@ def construir_elementos(paso, datos, animacion=0):
     elif etapa == "atajo":
         # La guia tenue indica el AGM original. Encima se dibuja exclusivamente
         # el recorrido euleriano vigente, con los atajos ya aplicados.
-        for u, v, peso in ARISTAS_ARBOL:
+        for u, v, peso in instancia.aristas_arbol:
             agregar_arista(
                 elementos,
                 f"guia-{u}-{v}",
@@ -267,7 +269,7 @@ def construir_elementos(paso, datos, animacion=0):
                     tipo="Atajo",
                 )
             else:
-                u, v, _ = ARISTAS_CANONICAS[frozenset((u_real, v_real))]
+                u, v, _ = instancia.datos_arbol[frozenset((u_real, v_real))]
                 sentido = "normal" if u_real == u else "inverso"
                 agregar_arista(
                     elementos,
@@ -292,7 +294,7 @@ def construir_elementos(paso, datos, animacion=0):
                 f"ciclo-{i + 1}-{u}-{v}",
                 u,
                 v,
-                PESOS[frozenset((u, v))],
+                instancia.pesos[frozenset((u, v))],
                 "circuito_actual"
                 if i == cantidad - 1 and animacion == cantidad
                 else "circuito",
@@ -307,10 +309,10 @@ ESTILO_GRAFO = [
         "selector": "node",
         "style": {
             "label": "data(label)",
-            "background-color": "#267c9e",
+            "background-color": COLOR_VERTICE,
             "border-width": 2,
-            "border-color": "#ffffff",
-            "color": "#ffffff",
+            "border-color": COLOR_BORDE_VERTICE,
+            "color": COLOR_ETIQUETA_VERTICE,
             "text-valign": "center",
             "text-halign": "center",
             "width": 45,
@@ -323,6 +325,7 @@ ESTILO_GRAFO = [
         "selector": 'node[estado = "actual"]',
         "style": {
             "background-color": "#186c83",
+            "color": "#ffffff",
             "border-width": 4,
             "border-color": "#e17f8d",
         },
@@ -337,7 +340,7 @@ ESTILO_GRAFO = [
     {
         "selector": "edge",
         "style": {
-            "line-color": "#a9bac6",
+            "line-color": COLOR_ARISTA,
             "width": 3,
             "opacity": 1,
         },
@@ -345,7 +348,7 @@ ESTILO_GRAFO = [
     {
         "selector": 'edge[estado = "arbol"]',
         "style": {
-            "line-color": "#238a80",
+            "line-color": COLOR_AGM,
             "width": 5,
         },
     },
@@ -380,7 +383,7 @@ ESTILO_GRAFO = [
     {
         "selector": 'edge[estado = "copia_recorrida"]',
         "style": {
-            "line-color": "#238a80",
+            "line-color": COLOR_AGM,
             "width": 4,
             "opacity": 0.92,
         },
@@ -546,6 +549,7 @@ def metrica(titulo, valor):
 
 def crear_panel_estado(paso, datos, animacion=0):
     """Explicacion, cifras y rutas coincidentes con el mismo paso del grafo."""
+    instancia = datos["instancia"]
     estado = datos["pasos"][paso]
     etapa, avance = estado["etapa"], estado["avance"]
     partes = [
@@ -559,8 +563,11 @@ def crear_panel_estado(paso, datos, animacion=0):
             [
                 html.Div(
                     [
-                        metrica("Peso del AGM", PESO_ARBOL),
-                        metrica("Aristas", f"{len(ARISTAS_ARBOL)}/6"),
+                        metrica("Peso del AGM", instancia.peso_arbol),
+                        metrica(
+                            "Aristas",
+                            f"{len(instancia.aristas_arbol)} / {len(instancia.vertices) - 1}",
+                        ),
                         metrica("Origen", datos["inicio"]),
                     ],
                     className="gl-da-metricas",
@@ -569,12 +576,12 @@ def crear_panel_estado(paso, datos, animacion=0):
                 html.Div(
                     [
                         html.Span(f"{u}–{v} · {peso}", className="gl-da-arista-chip")
-                        for u, v, peso in ARISTAS_ARBOL
+                        for u, v, peso in instancia.aristas_arbol
                     ],
                     className="gl-da-chips",
                 ),
                 html.P(
-                    "Este árbol conecta los siete vértices sin ciclos. Su costo es "
+                    f"Este árbol conecta los {len(instancia.vertices)} vértices sin ciclos. Su costo es "
                     "una cota inferior del TSP.",
                     className="gl-da-nota-estado",
                 ),
@@ -586,8 +593,8 @@ def crear_panel_estado(paso, datos, animacion=0):
             [
                 html.Div(
                     [
-                        metrica("Costo duplicado", PESO_DOBLE),
-                        metrica("Copias", len(ARISTAS_ARBOL) * 2),
+                        metrica("Costo duplicado", instancia.peso_doble),
+                        metrica("Copias", len(instancia.aristas_arbol) * 2),
                         metrica("Grados", "Pares"),
                     ],
                     className="gl-da-metricas",
@@ -600,8 +607,15 @@ def crear_panel_estado(paso, datos, animacion=0):
                             "tienen grado par y existe un circuito euleriano."
                         ),
                         html.Div(
-                            f"2 × {PESO_ARBOL} = {PESO_DOBLE}",
+                            f"2 × {instancia.peso_arbol} = {instancia.peso_doble}",
                             className="gl-da-formula-inline",
+                        ),
+                        html.P(
+                            "Grados del multigrafo: "
+                            + " · ".join(
+                                f"{v}: {2 * instancia.grados_arbol[v]}"
+                                for v in instancia.vertices
+                            ),
                         ),
                     ],
                     className="gl-da-explicacion",
@@ -622,7 +636,7 @@ def crear_panel_estado(paso, datos, animacion=0):
                             "Copias recorridas", f"{avance}/{len(datos['travesias'])}"
                         ),
                         metrica("Costo recorrido", costo),
-                        metrica("Costo total", PESO_DOBLE),
+                        metrica("Costo total", instancia.peso_doble),
                     ],
                     className="gl-da-metricas",
                 ),
@@ -640,13 +654,13 @@ def crear_panel_estado(paso, datos, animacion=0):
         )
 
     elif etapa == "seleccion":
-        repetidas = len(datos["euler"]) - len(VERTICES) - 1
+        repetidas = len(datos["euler"]) - len(instancia.vertices) - 1
         partes.extend(
             [
                 html.Div(
                     [
                         metrica("Visitas en la lista", len(datos["euler"])),
-                        metrica("Vértices distintos", len(VERTICES)),
+                        metrica("Vértices distintos", len(instancia.vertices)),
                         metrica("Intermedias repetidas", repetidas),
                     ],
                     className="gl-da-metricas",
@@ -721,7 +735,7 @@ def crear_panel_estado(paso, datos, animacion=0):
                     clase_repetida="gl-da-atajo-omitido",
                 ),
                 html.P(
-                    f"Costo: {PESO_DOBLE} − {ahorro} = {costo_vigente}. "
+                    f"Costo: {instancia.peso_doble} − {ahorro} = {costo_vigente}. "
                     "Los tramos pendientes aún no se sustituyen.",
                     className="gl-da-nota-estado",
                 ),
@@ -732,7 +746,7 @@ def crear_panel_estado(paso, datos, animacion=0):
         total = len(datos["circuito"]) - 1
         cantidad = min(animacion, total)
         completo = cantidad == total
-        ahorro = PESO_DOBLE - datos["peso_circuito"]
+        ahorro = instancia.peso_doble - datos["peso_circuito"]
         partes.extend(
             [
                 html.Div(
@@ -756,18 +770,18 @@ def crear_panel_estado(paso, datos, animacion=0):
                     [
                         html.Strong("Ciclo hamiltoniano construido"),
                         html.P(
-                            f"Se visitaron los {len(VERTICES)} vértices exactamente una "
+                            f"Se visitaron los {len(instancia.vertices)} vértices exactamente una "
                             f"vez y se regresó al origen. Costo {datos['peso_circuito']} "
-                            f"≤ 2 × {PESO_ARBOL} = {PESO_DOBLE}."
+                            f"≤ 2 × {instancia.peso_arbol} = {instancia.peso_doble}."
                         ),
                         html.P(
-                            "Es una aproximación del TSP métrico; no necesariamente "
-                            "el circuito óptimo."
+                            "En el TSP métrico, el costo es a lo sumo dos veces el óptimo."
                         ),
                     ],
                     className="gl-da-conclusion",
                 )
             )
+            partes.append(accion_continuar("doble_arbol", inicio=datos["inicio"]))
         else:
             partes.append(
                 html.P(
@@ -809,9 +823,18 @@ def crear_leyenda(etapa):
     ]
 
 
-def crear_pagina(paso_inicial=0, inicio_inicial="a"):
-    inicio_inicial = inicio_inicial if inicio_inicial in VERTICES else VERTICES[0]
-    datos = obtener_datos(inicio_inicial)
+def crear_pagina(paso_inicial=0, inicio_inicial="a", *, grafo=None, memoria=None):
+    instancia = REFERENCIA if grafo is None else preparar_instancia(grafo)
+    if memoria is not None:
+        inicio_inicial, paso_inicial = leer_progreso(
+            memoria, "doble_arbol", grafo, instancia.vertices
+        )
+    inicio_inicial = (
+        inicio_inicial
+        if inicio_inicial in instancia.vertices
+        else instancia.vertices[0]
+    )
+    datos = obtener_datos(inicio_inicial, instancia=instancia)
     paso_inicial = max(0, min(len(datos["pasos"]) - 1, int(paso_inicial)))
     ultimo = len(datos["pasos"]) - 1
     return html.Div(
@@ -847,8 +870,8 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                     ),
                     html.Div(
                         [
-                            html.Span("7 vértices"),
-                            html.Span(f"AGM: {PESO_ARBOL}"),
+                            html.Span(f"{len(instancia.vertices)} vértices"),
+                            html.Span(f"AGM: {instancia.peso_arbol}"),
                             html.Span("TSP métrico"),
                             html.Button(
                                 "Ver código Python",
@@ -858,7 +881,7 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                                 },
                                 n_clicks=0,
                                 type="button",
-                                className="gl-ver-codigo",
+                                className="gl-ver-codigo gl-abrir-codigo",
                             ),
                         ],
                         className="gl-da-etiquetas",
@@ -870,60 +893,12 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                 [
                     html.Div(
                         [
-                            html.Div(
-                                [
-                                    html.Div(
-                                        [
-                                            html.Strong(
-                                                "Tu decisión",
-                                                className="gl-da-decision-distintivo",
-                                            ),
-                                            html.Div(
-                                                [
-                                                    html.Span(
-                                                        "Elige el vértice inicial:",
-                                                        className="gl-da-decision-pregunta",
-                                                    ),
-                                                    html.Div(
-                                                        dcc.RadioItems(
-                                                            id="doble-inicio",
-                                                            options=[
-                                                                {"label": v, "value": v}
-                                                                for v in VERTICES
-                                                            ],
-                                                            value=inicio_inicial,
-                                                            className="gl-da-decision-opciones",
-                                                            labelStyle={
-                                                                "display": "inline-flex",
-                                                                "alignItems": "center",
-                                                                "justifyContent": "center",
-                                                            },
-                                                        ),
-                                                        role="group",
-                                                        **{
-                                                            "aria-label": "Elige el vértice inicial"
-                                                        },
-                                                    ),
-                                                ],
-                                                className="gl-da-decision-seleccion",
-                                            ),
-                                        ],
-                                        className="gl-da-decision-fila",
-                                    ),
-                                    html.P(
-                                        [
-                                            html.Span(
-                                                "ⓘ",
-                                                className="gl-da-decision-info",
-                                                **{"aria-hidden": "true"},
-                                            ),
-                                            "El AGM no cambia. Tu elección puede modificar el recorrido "
-                                            "euleriano y el costo del ciclo final.",
-                                        ],
-                                        className="gl-da-decision-ayuda",
-                                    ),
-                                ],
-                                className="gl-da-decision",
+                            selector_origen(
+                                "doble-inicio",
+                                "gl-da",
+                                instancia.vertices,
+                                inicio_inicial,
+                                "El origen puede modificar el recorrido y su costo, pero no el AGM.",
                             ),
                             html.Section(
                                 [
@@ -1060,8 +1035,7 @@ def crear_pagina(paso_inicial=0, inicio_inicial="a"):
                 className="gl-da-distribucion",
             ),
             html.P(
-                "Se utiliza el mismo grafo métrico y el mismo AGM de Kruskal; "
-                "los pesos no dependen de la posición de los vértices.",
+                "Los pesos no dependen de la posición de los vértices.",
                 className="gl-da-nota",
             ),
         ],
@@ -1085,6 +1059,7 @@ def registrar_callbacks(app):
         Output("doble-reproducir", "disabled"),
         Output("doble-reproducir", "style"),
         Output("doble-intervalo", "disabled"),
+        Output("graphlab-ejecucion", "data", allow_duplicate=True),
         Input("doble-anterior", "n_clicks"),
         Input("doble-siguiente", "n_clicks"),
         Input("doble-reiniciar", "n_clicks"),
@@ -1094,6 +1069,9 @@ def registrar_callbacks(app):
         State("doble-paso", "data"),
         State("doble-animacion", "data"),
         State("doble-origen-previo", "data"),
+        State("graphlab-grafo-activo", "data"),
+        State("graphlab-ejecucion", "data"),
+        prevent_initial_call="initial_duplicate",
     )
     def actualizar_doble_arbol(
         anterior,
@@ -1105,10 +1083,13 @@ def registrar_callbacks(app):
         paso,
         animacion,
         origen_previo,
+        grafo,
+        memoria,
     ):
-        if inicio not in VERTICES:
-            inicio = VERTICES[0]
-        datos = obtener_datos(inicio)
+        instancia = REFERENCIA if grafo is None else preparar_instancia(grafo)
+        if inicio not in instancia.vertices:
+            inicio = instancia.vertices[0]
+        datos = obtener_datos(inicio, instancia=instancia)
         ultimo = len(datos["pasos"]) - 1
         total_aristas = len(datos["circuito"]) - 1
         paso = max(0, min(ultimo, paso if isinstance(paso, int) else 0))
@@ -1117,11 +1098,13 @@ def registrar_callbacks(app):
         )
         activador = ctx.triggered_id
 
-        if (activador == "doble-reiniciar" and reiniciar) or (
-            activador == "doble-inicio" and inicio != origen_previo
-        ):
-            paso = 0
-            animacion = 0
+        if activador == "doble-inicio" and inicio != origen_previo:
+            _, guardado = leer_progreso(
+                memoria, "doble_arbol", grafo, instancia.vertices, origen=inicio
+            )
+            paso, animacion = max(0, min(ultimo, guardado)), 0
+        elif activador == "doble-reiniciar" and reiniciar:
+            paso, animacion = 0, 0
         elif activador == "doble-anterior" and anterior:
             paso = max(0, paso - 1)
             animacion = 0
@@ -1150,6 +1133,12 @@ def registrar_callbacks(app):
             not (en_final and not animar),
             {"display": "inline-flex" if en_final else "none"},
             not animar,
+            guardar_progreso(
+                memoria, "doble_arbol", grafo, instancia.vertices, inicio, paso
+            )
+            if activador
+            in ("doble-inicio", "doble-anterior", "doble-siguiente", "doble-reiniciar")
+            else no_update,
         )
 
     @app.callback(

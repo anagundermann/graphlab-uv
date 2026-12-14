@@ -1,35 +1,34 @@
 """Capa matematica pura de christofides. Sin componentes Dash."""
 
-from collections import Counter
-from models.grafo_data import VERTICES, POSICIONES, ARISTAS
-from models.kruskal import PASOS as PASOS_KRUSKAL
+from dataclasses import dataclass
 
-PESOS = {frozenset((u, v)): peso for u, v, peso in ARISTAS}
-ESTADOS_KRUSKAL = PASOS_KRUSKAL[-1]["estados"]
-
-ARISTAS_ARBOL = sorted(
-    [
-        (u, v, peso)
-        for u, v, peso in ARISTAS
-        if ESTADOS_KRUSKAL.get(f"{u}-{v}") == "aceptada"
-    ],
-    key=lambda a: (a[2], a[0], a[1]),
+from models.instancia_tsp import (
+    InstanciaTSP,
+    costos_iguales,
+    escalar_pesos_exactos,
+    preparar_instancia,
+    sumar_pesos,
 )
 
-if len(ARISTAS_ARBOL) != len(VERTICES) - 1:
-    raise ValueError("Kruskal no entrego un arbol generador completo.")
 
-PESO_ARBOL = sum(peso for _, _, peso in ARISTAS_ARBOL)
-GRADOS_ARBOL = {v: sum(v in (u, w) for u, w, _ in ARISTAS_ARBOL) for v in VERTICES}
-IMPARES = [v for v in VERTICES if GRADOS_ARBOL[v] % 2 == 1]
+@dataclass(frozen=True)
+class Emparejamiento:
+    instancia: InstanciaTSP
+    impares: tuple
+    opciones: tuple
+    indice_mejor: int
+    indices_minimos: frozenset
+    aristas_auxiliar: tuple
+    aristas_multi: tuple
+    grados_multi: dict
 
-if len(IMPARES) % 2 != 0:
-    raise ValueError("El numero de vertices de grado impar debe ser par.")
+    @property
+    def mejor(self):
+        return self.opciones[self.indice_mejor]
 
-
-# ==========================================
-# 2. EMPAREJAMIENTO PERFECTO DE PESO MINIMO
-# ==========================================
+    @property
+    def peso_multigrafo(self):
+        return self.instancia.peso_arbol + self.mejor["costo"]
 
 
 def enumerar_emparejamientos(vertices):
@@ -46,41 +45,32 @@ def enumerar_emparejamientos(vertices):
             yield [(primero, segundo)] + otros
 
 
-OPCIONES = []
-for parejas in enumerar_emparejamientos(IMPARES):
-    costo = sum(PESOS[frozenset((u, v))] for u, v in parejas)
-    OPCIONES.append({"parejas": parejas, "costo": costo})
+def preparar_emparejamiento(instancia):
+    impares = tuple(v for v in instancia.vertices if instancia.grados_arbol[v] % 2)
+    enteros, _ = escalar_pesos_exactos(instancia.pesos)
+    opciones = []
+    for parejas in enumerar_emparejamientos(impares):
+        claves = [frozenset((u, v)) for u, v in parejas]
+        costo = sumar_pesos(instancia.pesos[clave] for clave in claves)
+        opciones.append((parejas, costo, sum(enteros[clave] for clave in claves)))
+    opciones.sort(key=lambda opcion: opcion[0])
+    costos_exactos = [exacto for _, _, exacto in opciones]
+    indice_mejor = min(range(len(opciones)), key=lambda i: costos_exactos[i])
+    minimos = frozenset(
+        i
+        for i, exacto in enumerate(costos_exactos)
+        if exacto == costos_exactos[indice_mejor]
+    )
+    opciones = tuple(
+        {"parejas": parejas, "costo": costo} for parejas, costo, _ in opciones
+    )
+    aristas_auxiliar = tuple(
+        (u, v, instancia.pesos[frozenset((u, v))])
+        for i, u in enumerate(impares)
+        for v in impares[i + 1 :]
+    )
 
-OPCIONES.sort(key=lambda o: tuple(tuple(p) for p in o["parejas"]))
-
-MEJOR = min(OPCIONES, key=lambda o: o["costo"])
-PAREJAS_MATCHING = MEJOR["parejas"]
-PESO_MATCHING = MEJOR["costo"]
-PESO_MULTIGRAFO = PESO_ARBOL + PESO_MATCHING
-
-# El grafo auxiliar es el grafo completo sobre los vertices impares.
-# Utiliza los pesos del grafo original, NO las distancias sobre el arbol.
-ARISTAS_AUXILIAR = [
-    (u, v, PESOS[frozenset((u, v))])
-    for i, u in enumerate(IMPARES)
-    for v in IMPARES[i + 1 :]
-]
-
-# Posiciones propias para visualizar K4 de manera ordenada.
-# El resto del proyecto conserva sus posiciones originales.
-POSICIONES_AUXILIAR = {v: POSICIONES[v].copy() for v in IMPARES}
-
-
-# ==========================================
-# 3. MULTIGRAFO CON ARISTAS DISTINTAS
-# ==========================================
-
-# Guardar la orientacion de cada arista para que Cytoscape
-# dibuje correctamente las aristas paralelas.
-ARISTAS_MULTI = []
-
-for u, v, peso in ARISTAS_ARBOL:
-    ARISTAS_MULTI.append(
+    aristas_multi = [
         {
             "id": f"arbol-{u}-{v}",
             "source": u,
@@ -88,48 +78,53 @@ for u, v, peso in ARISTAS_ARBOL:
             "peso": peso,
             "tipo": "arbol",
         }
+        for u, v, peso in instancia.aristas_arbol
+    ]
+    for u, v in opciones[indice_mejor]["parejas"]:
+        aristas_multi.append(
+            {
+                "id": f"matching-{u}-{v}",
+                "source": u,
+                "target": v,
+                "peso": instancia.pesos[frozenset((u, v))],
+                "tipo": "matching",
+            }
+        )
+    grados_multi = {
+        v: sum(v in (a["source"], a["target"]) for a in aristas_multi)
+        for v in instancia.vertices
+    }
+    return Emparejamiento(
+        instancia,
+        impares,
+        opciones,
+        indice_mejor,
+        minimos,
+        aristas_auxiliar,
+        tuple(aristas_multi),
+        grados_multi,
     )
 
-for u, v in PAREJAS_MATCHING:
-    ARISTAS_MULTI.append(
-        {
-            "id": f"matching-{u}-{v}",
-            "source": u,
-            "target": v,
-            "peso": PESOS[frozenset((u, v))],
-            "tipo": "matching",
-        }
-    )
 
-if len({a["id"] for a in ARISTAS_MULTI}) != len(ARISTAS_MULTI):
-    raise ValueError("Los ID del multigrafo deben ser diferentes.")
-
-GRADOS_MULTI = {
-    v: sum(v in (a["source"], a["target"]) for a in ARISTAS_MULTI) for v in VERTICES
-}
-
-if any(grado % 2 for grado in GRADOS_MULTI.values()):
-    raise ValueError("El multigrafo tiene vertices de grado impar.")
-
-PARALELAS = Counter(frozenset((a["source"], a["target"])) for a in ARISTAS_MULTI)
+REFERENCIA = preparar_emparejamiento(preparar_instancia())
+VERTICES = REFERENCIA.instancia.vertices
+PESO_ARBOL = REFERENCIA.instancia.peso_arbol
+PESO_MATCHING = REFERENCIA.mejor["costo"]
+PESO_MULTIGRAFO = REFERENCIA.peso_multigrafo
 
 
-# ==========================================
-# 4. CIRCUITO EULERIANO Y ATAJOS
-# ==========================================
-
-
-def circuito_euleriano(inicio):
+def circuito_euleriano(inicio, emparejamiento=REFERENCIA):
     """Hierholzer: utiliza cada ID de arista exactamente una vez."""
-    adyacencia = {v: [] for v in VERTICES}
+    vertices = emparejamiento.instancia.vertices
+    adyacencia = {v: [] for v in vertices}
 
-    for arista in ARISTAS_MULTI:
+    for arista in emparejamiento.aristas_multi:
         u = arista["source"]
         v = arista["target"]
         adyacencia[u].append((v, arista["peso"], arista["id"]))
         adyacencia[v].append((u, arista["peso"], arista["id"]))
 
-    for v in VERTICES:
+    for v in vertices:
         adyacencia[v].sort(key=lambda t: (t[1], t[0], t[2]))
 
     usados = set()
@@ -159,12 +154,14 @@ def circuito_euleriano(inicio):
     euler = list(reversed(salida_vertices))
     ids = list(reversed(salida_aristas))
 
-    if len(ids) != len(ARISTAS_MULTI) or len(usados) != len(ARISTAS_MULTI):
+    if len(ids) != len(emparejamiento.aristas_multi) or len(usados) != len(
+        emparejamiento.aristas_multi
+    ):
         raise ValueError("El recorrido no uso todas las aristas del multigrafo.")
     if euler[0] != inicio or euler[-1] != inicio:
         raise ValueError("El circuito euleriano no se cierra en el origen.")
 
-    aristas_por_id = {a["id"]: a for a in ARISTAS_MULTI}
+    aristas_por_id = {a["id"]: a for a in emparejamiento.aristas_multi}
     pasos = [
         {
             "id": ident,
@@ -182,17 +179,19 @@ def circuito_euleriano(inicio):
         if {p["origen"], p["destino"]} != {a["source"], a["target"]}:
             raise ValueError("Una travesia no corresponde a su arista.")
 
-    if sum(p["peso"] for p in pasos) != PESO_MULTIGRAFO:
+    if not costos_iguales(
+        sumar_pesos(p["peso"] for p in pasos), emparejamiento.peso_multigrafo
+    ):
         raise ValueError("El circuito no pesa lo mismo que el multigrafo.")
 
     return euler, pasos
 
 
-def costo_camino(vertices):
-    return sum(PESOS[frozenset((u, v))] for u, v in zip(vertices[:-1], vertices[1:]))
+def costo_camino(vertices, instancia=REFERENCIA.instancia):
+    return instancia.costo_camino(vertices)
 
 
-def calcular_atajos(euler, primeras, circuito):
+def calcular_atajos(euler, primeras, circuito, instancia=REFERENCIA.instancia):
     posiciones = [euler.index(v) for v in primeras]
     posiciones.append(len(euler) - 1)
     atajos = []
@@ -203,10 +202,10 @@ def calcular_atajos(euler, primeras, circuito):
             continue
 
         destino = circuito[i + 1]
-        anterior = costo_camino(tramo)
-        nuevo = PESOS[frozenset((origen, destino))]
+        anterior = costo_camino(tramo, instancia)
+        nuevo = instancia.pesos[frozenset((origen, destino))]
 
-        if nuevo > anterior:
+        if nuevo > anterior and not costos_iguales(nuevo, anterior):
             raise ValueError("Los datos no respetan la desigualdad triangular.")
 
         atajos.append(
@@ -224,21 +223,43 @@ def calcular_atajos(euler, primeras, circuito):
     return atajos
 
 
-def obtener_datos(inicio):
-    if inicio not in VERTICES:
+def obtener_datos(inicio, grafo=None, *, emparejamiento=None, con_pasos=True):
+    emparejamiento = emparejamiento or (
+        REFERENCIA
+        if grafo is None
+        else preparar_emparejamiento(preparar_instancia(grafo))
+    )
+    instancia = emparejamiento.instancia
+    if inicio not in instancia.vertices:
         raise ValueError("Selecciona un vertice inicial valido.")
 
-    euler, travesias = circuito_euleriano(inicio)
+    euler, travesias = circuito_euleriano(inicio, emparejamiento)
     primeras = list(dict.fromkeys(euler))
     circuito = primeras + [inicio]
-    atajos = calcular_atajos(euler, primeras, circuito)
-    costo = costo_camino(circuito)
+    atajos = calcular_atajos(euler, primeras, circuito, instancia)
+    costo = costo_camino(circuito, instancia)
 
-    if len(primeras) != len(VERTICES):
+    if len(primeras) != len(instancia.vertices):
         raise ValueError("No se visitaron todos los vertices.")
 
-    if costo != PESO_MULTIGRAFO - sum(a["ahorro"] for a in atajos):
+    if not costos_iguales(
+        costo + sumar_pesos(a["ahorro"] for a in atajos), emparejamiento.peso_multigrafo
+    ):
         raise ValueError("El costo no coincide con los atajos.")
+
+    resultado = {
+        "instancia": instancia,
+        "emparejamiento": emparejamiento,
+        "inicio": inicio,
+        "euler": euler,
+        "travesias": travesias,
+        "primeras": primeras,
+        "circuito": circuito,
+        "atajos": atajos,
+        "costo": costo,
+    }
+    if not con_pasos:
+        return resultado
 
     pasos = [
         {"etapa": "arbol", "avance": 0, "titulo": "Árbol de Kruskal"},
@@ -250,12 +271,12 @@ def obtener_datos(inicio):
         },
     ]
 
-    for i in range(len(OPCIONES)):
+    for i in range(len(emparejamiento.opciones)):
         pasos.append(
             {
                 "etapa": "candidato",
                 "avance": i,
-                "titulo": f"Emparejamiento candidato {i + 1}/{len(OPCIONES)}",
+                "titulo": f"Emparejamiento candidato {i + 1}/{len(emparejamiento.opciones)}",
             }
         )
 
@@ -304,16 +325,7 @@ def obtener_datos(inicio):
         {"etapa": "final", "avance": 0, "titulo": "Circuito hamiltoniano final"}
     )
 
-    return {
-        "inicio": inicio,
-        "euler": euler,
-        "travesias": travesias,
-        "primeras": primeras,
-        "circuito": circuito,
-        "atajos": atajos,
-        "costo": costo,
-        "pasos": pasos,
-    }
+    return {**resultado, "pasos": pasos}
 
 
 DATOS_REFERENCIA = obtener_datos(VERTICES[0])
@@ -322,5 +334,3 @@ DATOS_REFERENCIA = obtener_datos(VERTICES[0])
 # ==========================================
 # 5. ELEMENTOS VISUALES DEL GRAFO
 # ==========================================
-
-

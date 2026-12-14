@@ -4,52 +4,44 @@ Todos los circuitos, costos y garantias numericas proceden de models/.
 Esta pagina se encarga solamente de visualizar y comparar resultados.
 """
 
-from dash import dcc, html, Input, Output, ctx, no_update
+from dash import dcc, html, Input, Output, State, ctx, no_update
 import dash_bootstrap_components as dbc
 import dash_cytoscape as cyto
 import plotly.graph_objects as go
 
-from models.grafo_data import VERTICES, POSICIONES, ARISTAS
-from models.comparacion import (
-    PESOS,
-    PESO_ARBOL,
-    PESO_DOBLE,
-    PESO_MATCHING,
-    PESO_MULTIGRAFO,
-    RESULTADOS,
-    conjunto_aristas,
+from components.paleta_grafos import (
+    COLOR_BORDE_VERTICE,
+    COLOR_ETIQUETA_VERTICE,
+    COLOR_VERTICE,
 )
-from models.tsp_optimo import COSTO_OPTIMO
-from models import christofides
+from components.selector_origen import opciones_origen
+from models.comparacion import (
+    REFERENCIA,
+    conjunto_aristas,
+    interpretar_resultados,
+    preparar_comparacion,
+)
+from models.instancia_tsp import costos_iguales
+from models.progreso_tsp import guardar_progreso, leer_progreso
+from models.tsp_optimo import MENSAJE_SIN_OPTIMO, porcentaje_error
 
-
-# Las dos vistas comparten las mismas coordenadas, escala y disposicion.
-_xs = [POSICIONES[v]["x"] for v in VERTICES]
-_ys = [POSICIONES[v]["y"] for v in VERTICES]
-_ancho = max(max(_xs) - min(_xs), 1)
-_alto = max(max(_ys) - min(_ys), 1)
-POSICIONES_COMPARACION = {
-    v: {
-        "x": 55 + 540 * (POSICIONES[v]["x"] - min(_xs)) / _ancho,
-        "y": 65 + 265 * (POSICIONES[v]["y"] - min(_ys)) / _alto,
-    }
-    for v in VERTICES
-}
 
 COLOR_DOBLE = "#267CA5"
 COLOR_CHRISTOFIDES = "#8062B1"
 COLOR_COMPARTIDA = "#A8B8C5"
 
 
-def elementos_circuito(circuito, aristas_compartidas=None, destacar=False):
+def elementos_circuito(
+    circuito, aristas_compartidas=None, destacar=False, *, contexto=REFERENCIA
+):
     """Grafo de un circuito con metadatos para distinguir aristas y mostrar hover."""
     compartidas = aristas_compartidas or set()
     elementos = [
         {
             "data": {"id": v, "label": v},
-            "position": POSICIONES_COMPARACION[v].copy(),
+            "position": contexto.instancia.posiciones[v].copy(),
         }
-        for v in VERTICES
+        for v in contexto.instancia.vertices
     ]
     for orden, (u, v) in enumerate(zip(circuito[:-1], circuito[1:]), start=1):
         estado = (
@@ -66,7 +58,7 @@ def elementos_circuito(circuito, aristas_compartidas=None, destacar=False):
                     "source": u,
                     "target": v,
                     "arista": f"{u}–{v}",
-                    "peso": PESOS[frozenset((u, v))],
+                    "peso": contexto.instancia.pesos[frozenset((u, v))],
                     "orden": orden,
                     "estado": estado,
                 },
@@ -82,8 +74,8 @@ def estilo_grafo(color):
             "selector": "node",
             "style": {
                 "label": "data(label)",
-                "background-color": "#247FA0",
-                "color": "#FFFFFF",
+                "background-color": COLOR_VERTICE,
+                "color": COLOR_ETIQUETA_VERTICE,
                 "text-valign": "center",
                 "text-halign": "center",
                 "font-size": 16,
@@ -91,7 +83,7 @@ def estilo_grafo(color):
                 "width": 41,
                 "height": 41,
                 "border-width": 2,
-                "border-color": "#FFFFFF",
+                "border-color": COLOR_BORDE_VERTICE,
             },
         },
         {
@@ -126,73 +118,62 @@ def texto_circuito(circuito):
     return " → ".join(circuito)
 
 
-def datos_para_vista(inicio, destacar=False):
+def datos_para_vista(inicio, destacar=False, *, contexto=REFERENCIA):
     """Derivar ambas vistas del mismo origen; no modificar los circuitos."""
-    if inicio not in RESULTADOS:
-        inicio = VERTICES[0]
-    datos = RESULTADOS[inicio]
+    if inicio not in contexto.resultados:
+        inicio = contexto.instancia.vertices[0]
+    datos = contexto.resultados[inicio]
     comunes = conjunto_aristas(datos["doble"]) & conjunto_aristas(datos["christofides"])
     return (
-        elementos_circuito(datos["doble"], comunes, destacar),
-        elementos_circuito(datos["christofides"], comunes, destacar),
+        elementos_circuito(datos["doble"], comunes, destacar, contexto=contexto),
+        elementos_circuito(datos["christofides"], comunes, destacar, contexto=contexto),
     )
 
 
 def resumen_diferencia(datos):
     """La diferencia se presenta con signo explicito, sin insinuar una regla universal."""
     diferencia = datos["costo_doble"] - datos["costo_christofides"]
+    if costos_iguales(datos["costo_doble"], datos["costo_christofides"]):
+        return "0", "Empate en costo", "empate"
     if diferencia > 0:
-        return str(diferencia), "Menor costo: Christofides", "favor-christofides"
-    if diferencia < 0:
-        return str(-diferencia), "Menor costo: Doble árbol", "favor-doble"
-    return "0", "Empate en costo", "empate"
+        return f"{diferencia:g}", "Menor costo: Christofides", "favor-christofides"
+    return f"{-diferencia:g}", "Menor costo: Doble árbol", "favor-doble"
 
 
-def mensaje_comparacion(datos):
-    diferencia = datos["costo_doble"] - datos["costo_christofides"]
-    if datos["mismo_ciclo"]:
-        texto_ciclo = "Ambos algoritmos construyeron el mismo ciclo hamiltoniano."
-    elif diferencia == 0:
-        texto_ciclo = "Construyeron ciclos diferentes, pero de igual costo."
-    else:
-        texto_ciclo = "Los algoritmos construyeron ciclos hamiltonianos diferentes."
+def mensaje_comparacion(datos, costo_optimo=None):
+    """Presentar una interpretacion matematica sin repetir los KPI superiores."""
+    lectura = interpretar_resultados(datos, costo_optimo)
+    clase_titulo = "gl-cm-observacion-fuerte"
+    if lectura["alcanza_optimo"]:
+        clase_titulo += " gl-cm-observacion-optima"
 
-    if diferencia > 0:
-        texto_costo = (
-            f"Christofides obtuvo un recorrido {diferencia} unidades más barato "
-            f"({datos['costo_doble']} − {datos['costo_christofides']} = {diferencia})."
-        )
-    elif diferencia < 0:
-        texto_costo = (
-            f"Doble árbol obtuvo un recorrido {-diferencia} unidades más barato "
-            f"en esta ejecución."
-        )
-    else:
-        texto_costo = f"Ambos recorridos cuestan {datos['costo_doble']}."
+    titulo = lectura["titulo"]
+    if lectura["alcanza_optimo"]:
+        titulo = [html.Span("✓ ", **{"aria-hidden": "true"}), titulo]
 
     return [
-        html.P(texto_ciclo, className="gl-cm-observacion-fuerte"),
-        html.P(texto_costo),
-        html.P(
-            "La garantía teórica de Christofides (3/2 del óptimo) no implica "
-            "que siempre mejore a doble árbol en cada ejecución.",
-            className="gl-cm-aclaracion",
-        ),
+        html.P(titulo, className=clase_titulo),
+        html.P(lectura["detalle"]),
+        html.P(lectura["nota"], className="gl-cm-aclaracion"),
     ]
 
 
-def tabla_costos(datos):
+def tabla_costos(datos, *, contexto=REFERENCIA):
     filas = [
-        ("Árbol mínimo de Kruskal", str(PESO_ARBOL), str(PESO_ARBOL)),
+        (
+            "Árbol mínimo de Kruskal",
+            str(contexto.instancia.peso_arbol),
+            str(contexto.instancia.peso_arbol),
+        ),
         (
             "Aristas añadidas",
-            f"{len(VERTICES) - 1} copias",
-            f"{len(christofides.PAREJAS_MATCHING)} del matching",
+            f"{len(contexto.instancia.vertices) - 1} copias",
+            f"{len(contexto.emparejamiento.mejor['parejas'])} del matching",
         ),
         (
             "Costo antes de los atajos",
-            str(PESO_DOBLE),
-            f"{PESO_ARBOL} + {PESO_MATCHING} = {PESO_MULTIGRAFO}",
+            str(contexto.instancia.peso_doble),
+            f"{contexto.instancia.peso_arbol} + {contexto.emparejamiento.mejor['costo']} = {contexto.emparejamiento.peso_multigrafo}",
         ),
         (
             "Cantidad de atajos",
@@ -211,6 +192,14 @@ def tabla_costos(datos):
         ),
         ("Garantía teórica (TSP métrico)", "≤ 2 × OPT", "≤ 1,5 × OPT"),
     ]
+    if contexto.optimo is not None:
+        filas.append(
+            (
+                "Desviación del óptimo exacto",
+                porcentaje_error(datos["costo_doble"], contexto.optimo),
+                porcentaje_error(datos["costo_christofides"], contexto.optimo),
+            )
+        )
     return dbc.Table(
         [
             html.Thead(
@@ -241,17 +230,17 @@ def tabla_costos(datos):
     )
 
 
-def tabla_origenes(inicio):
+def tabla_origenes(inicio, *, contexto=REFERENCIA):
     filas = []
-    for origen in VERTICES:
-        datos = RESULTADOS[origen]
+    for origen in contexto.instancia.vertices:
+        datos = contexto.resultados[origen]
         diferencia = datos["costo_doble"] - datos["costo_christofides"]
-        if diferencia > 0:
-            etiqueta = f"Christofides por {diferencia}"
-        elif diferencia < 0:
-            etiqueta = f"Doble árbol por {-diferencia}"
-        else:
+        if costos_iguales(datos["costo_doble"], datos["costo_christofides"]):
             etiqueta = "Empate"
+        elif diferencia > 0:
+            etiqueta = f"Christofides por {diferencia:g}"
+        else:
+            etiqueta = f"Doble árbol por {-diferencia:g}"
         filas.append(
             html.Tr(
                 [
@@ -286,7 +275,7 @@ def tabla_origenes(inicio):
     )
 
 
-def figura_costos(inicio):
+def figura_costos(inicio, *, contexto=REFERENCIA):
     """Barras con referencia al optimo exacto; clic sobre barra selecciona origen."""
     fig = go.Figure()
     for clave, nombre, color in (
@@ -295,32 +284,38 @@ def figura_costos(inicio):
     ):
         fig.add_trace(
             go.Bar(
-                x=VERTICES,
-                y=[RESULTADOS[v][clave] for v in VERTICES],
+                x=contexto.instancia.vertices,
+                y=[contexto.resultados[v][clave] for v in contexto.instancia.vertices],
                 name=nombre,
                 marker={
                     "color": color,
                     "line": {
                         "color": [
-                            "#1B3448" if v == inicio else color for v in VERTICES
+                            "#1B3448" if v == inicio else color
+                            for v in contexto.instancia.vertices
                         ],
-                        "width": [2.5 if v == inicio else 0 for v in VERTICES],
+                        "width": [
+                            2.5 if v == inicio else 0
+                            for v in contexto.instancia.vertices
+                        ],
                     },
-                    "opacity": [1 if v == inicio else 0.72 for v in VERTICES],
+                    "opacity": [
+                        1 if v == inicio else 0.72 for v in contexto.instancia.vertices
+                    ],
                 },
-                customdata=[v for v in VERTICES],
+                customdata=[v for v in contexto.instancia.vertices],
                 hovertemplate="Origen %{x}<br>Costo: <b>%{y}</b><extra>"
                 + nombre
                 + "</extra>",
             )
         )
-    if COSTO_OPTIMO is not None:
+    if contexto.optimo is not None:
         fig.add_hline(
-            y=COSTO_OPTIMO,
+            y=contexto.optimo,
             line_color="#788998",
             line_dash="dot",
             line_width=1.5,
-            annotation_text=f"Óptimo exacto: {COSTO_OPTIMO}",
+            annotation_text=f"Óptimo exacto: {contexto.optimo}",
             annotation_position="top left",
             annotation_font_color="#586E80",
             annotation_font_size=11,
@@ -341,24 +336,24 @@ def figura_costos(inicio):
     )
     fig.update_xaxes(
         title_text="Vértice inicial",
+        type="category",
         showgrid=False,
         linecolor="#DCE5EC",
         tickfont=dict(size=12),
     )
-    limite = max(
-        [
-            RESULTADOS[v][k]
-            for v in VERTICES
-            for k in ("costo_doble", "costo_christofides")
-        ]
-        + [COSTO_OPTIMO or 0]
-    )
+    costos = [
+        resultado[k]
+        for resultado in contexto.resultados.values()
+        for k in ("costo_doble", "costo_christofides")
+    ]
+    if contexto.optimo is not None:
+        costos.append(contexto.optimo)
+    minimo, maximo = min(costos), max(costos)
+    margen = max((maximo - minimo) * 0.1, minimo * 0.06)
+    base = max(0, minimo - margen)
     fig.update_yaxes(
-        title_text="Costo (escala desde 80)",
-        range=[80, limite + 5],
-        tickmode="linear",
-        tick0=80,
-        dtick=5,
+        title_text=f"Costo (escala desde {base:.3g})",
+        range=[base, maximo + margen],
         gridcolor="#E9EEF2",
         zeroline=False,
         tickfont=dict(size=11),
@@ -366,7 +361,7 @@ def figura_costos(inicio):
     return fig
 
 
-def tarjeta_grafo(titulo, id_grafo, id_ruta, id_tooltip, color, circuito):
+def tarjeta_grafo(titulo, id_grafo, id_ruta, id_tooltip, color, circuito, *, contexto):
     return html.Section(
         [
             html.Div(
@@ -391,7 +386,7 @@ def tarjeta_grafo(titulo, id_grafo, id_ruta, id_tooltip, color, circuito):
                     cyto.Cytoscape(
                         id=id_grafo,
                         layout={"name": "preset", "fit": True, "padding": 35},
-                        elements=elementos_circuito(circuito),
+                        elements=elementos_circuito(circuito, contexto=contexto),
                         stylesheet=estilo_grafo(color),
                         className="gl-cm-grafo",
                         style={"width": "100%", "height": "350px"},
@@ -421,9 +416,12 @@ def tarjeta_kpi(etiqueta, valor, clase, id_valor, id_detalle=None, detalle=""):
     )
 
 
-def crear_pagina():
-    inicio = "g" if "g" in RESULTADOS else VERTICES[0]
-    datos = RESULTADOS[inicio]
+def crear_pagina(*, grafo=None, memoria=None):
+    contexto = REFERENCIA if grafo is None else preparar_comparacion(grafo)
+    inicio, _ = leer_progreso(
+        memoria, "comparacion", grafo, contexto.instancia.vertices
+    )
+    datos = contexto.resultados[inicio]
     diferencia, etiqueta, _ = resumen_diferencia(datos)
     return html.Div(
         [
@@ -442,24 +440,27 @@ def crear_pagina():
                     ),
                     html.Div(
                         [
+                            html.Button(
+                                "Ver código Python",
+                                id={
+                                    "type": "graphlab-abrir-codigo",
+                                    "index": "comparacion",
+                                },
+                                n_clicks=0,
+                                type="button",
+                                className="gl-ver-codigo gl-abrir-codigo",
+                            ),
                             html.Div(
                                 [
                                     html.Span(
                                         "Prueba distintos orígenes",
                                         className="gl-cm-origen-etiqueta",
                                     ),
-                                    dcc.RadioItems(
-                                        id="comparacion-inicio",
-                                        options=[
-                                            {"label": v, "value": v} for v in VERTICES
-                                        ],
-                                        value=inicio,
-                                        className="gl-cm-origen-opciones",
-                                        labelStyle={
-                                            "display": "inline-flex",
-                                            "alignItems": "center",
-                                            "justifyContent": "center",
-                                        },
+                                    opciones_origen(
+                                        "comparacion-inicio",
+                                        "gl-cm-origen-opciones",
+                                        contexto.instancia.vertices,
+                                        inicio,
                                     ),
                                 ],
                                 className="gl-cm-origen",
@@ -517,6 +518,7 @@ def crear_pagina():
                         "comparacion-tooltip-doble",
                         COLOR_DOBLE,
                         datos["doble"],
+                        contexto=contexto,
                     ),
                     tarjeta_grafo(
                         "Christofides",
@@ -525,6 +527,7 @@ def crear_pagina():
                         "comparacion-tooltip-christofides",
                         COLOR_CHRISTOFIDES,
                         datos["christofides"],
+                        contexto=contexto,
                     ),
                 ],
                 className="gl-cm-grafos",
@@ -566,7 +569,7 @@ def crear_pagina():
                         [
                             html.H3("¿Qué observamos?"),
                             html.Div(
-                                mensaje_comparacion(datos),
+                                mensaje_comparacion(datos, contexto.optimo),
                                 id="comparacion-conclusion",
                                 **{"aria-live": "polite"},
                             ),
@@ -580,7 +583,7 @@ def crear_pagina():
                 [
                     html.Summary("Desglose de costos y construcción"),
                     html.Div(
-                        tabla_costos(datos),
+                        tabla_costos(datos, contexto=contexto),
                         id="comparacion-costos",
                         className="gl-cm-tabla-contenedor",
                     ),
@@ -594,7 +597,7 @@ def crear_pagina():
                             html.Div(
                                 [
                                     html.Span(
-                                        "EXPLORACIÓN DE RESULTADOS",
+                                        "EXPLORACIÓN DE contexto.resultados",
                                         className="gl-cm-sobretitulo",
                                     ),
                                     html.H3(
@@ -603,7 +606,11 @@ def crear_pagina():
                                 ]
                             ),
                             html.Span(
-                                f"Óptimo exacto: {COSTO_OPTIMO}",
+                                (
+                                    f"Óptimo exacto: {contexto.optimo}"
+                                    if contexto.optimo is not None
+                                    else MENSAJE_SIN_OPTIMO
+                                ),
                                 className="gl-cm-optimo",
                             ),
                         ],
@@ -615,7 +622,7 @@ def crear_pagina():
                     ),
                     dcc.Graph(
                         id="comparacion-grafico-origenes",
-                        figure=figura_costos(inicio),
+                        figure=figura_costos(inicio, contexto=contexto),
                         config={"displayModeBar": False, "responsive": True},
                         className="gl-cm-grafico-barras",
                         style={"height": "275px", "width": "100%"},
@@ -627,9 +634,9 @@ def crear_pagina():
                     ),
                     html.Details(
                         [
-                            html.Summary("Ver tabla completa de los siete orígenes"),
+                            html.Summary("Ver tabla de todos los orígenes"),
                             html.Div(
-                                tabla_origenes(inicio),
+                                tabla_origenes(inicio, contexto=contexto),
                                 id="comparacion-tabla-origenes",
                                 className="gl-cm-tabla-contenedor",
                             ),
@@ -690,14 +697,21 @@ def registrar_callbacks(app):
         Output("comparacion-tabla-origenes", "children"),
         Output("comparacion-grafico-origenes", "figure"),
         Output("comparacion-leyenda-diferencias", "className"),
+        Output("graphlab-ejecucion", "data", allow_duplicate=True),
         Input("comparacion-inicio", "value"),
         Input("comparacion-diferencias", "value"),
+        State("graphlab-grafo-activo", "data"),
+        State("graphlab-ejecucion", "data"),
+        prevent_initial_call="initial_duplicate",
     )
-    def actualizar_comparacion(inicio, destacar):
-        if inicio not in RESULTADOS:
-            inicio = VERTICES[0]
-        datos = RESULTADOS[inicio]
-        grafo_doble, grafo_chris = datos_para_vista(inicio, bool(destacar))
+    def actualizar_comparacion(inicio, destacar, grafo, memoria):
+        contexto = REFERENCIA if grafo is None else preparar_comparacion(grafo)
+        if inicio not in contexto.resultados:
+            inicio = contexto.instancia.vertices[0]
+        datos = contexto.resultados[inicio]
+        grafo_doble, grafo_chris = datos_para_vista(
+            inicio, bool(destacar), contexto=contexto
+        )
         diferencia, etiqueta, _ = resumen_diferencia(datos)
         return (
             grafo_doble,
@@ -708,23 +722,34 @@ def registrar_callbacks(app):
             etiqueta,
             texto_circuito(datos["doble"]),
             texto_circuito(datos["christofides"]),
-            mensaje_comparacion(datos),
-            tabla_costos(datos),
-            tabla_origenes(inicio),
-            figura_costos(inicio),
+            mensaje_comparacion(datos, contexto.optimo),
+            tabla_costos(datos, contexto=contexto),
+            tabla_origenes(inicio, contexto=contexto),
+            figura_costos(inicio, contexto=contexto),
             "gl-cm-leyenda" if destacar else "gl-cm-leyenda-oculta",
+            guardar_progreso(
+                memoria, "comparacion", grafo, contexto.instancia.vertices, inicio, 0
+            )
+            if ctx.triggered_id == "comparacion-inicio"
+            else no_update,
         )
 
     @app.callback(
         Output("comparacion-inicio", "value"),
         Input("comparacion-grafico-origenes", "clickData"),
+        State("comparacion-inicio", "options"),
         prevent_initial_call=True,
     )
-    def elegir_origen_desde_grafico(click_data):
-        if not click_data or not click_data.get("points"):
+    def elegir_origen_desde_grafico(click_data, opciones):
+        if not isinstance(click_data, dict) or not click_data.get("points"):
             return no_update
-        origen = click_data["points"][0].get("x")
-        return origen if origen in RESULTADOS else no_update
+        origen = click_data["points"][0].get("customdata")
+        return (
+            origen
+            if isinstance(origen, str)
+            and origen in {opcion["value"] for opcion in opciones}
+            else no_update
+        )
 
     @app.callback(
         Output("comparacion-tooltip-doble", "children"),

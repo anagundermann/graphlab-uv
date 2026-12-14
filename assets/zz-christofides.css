@@ -163,14 +163,9 @@
     min-width: 0;
 }
 
-/* Seleccion del origen: visible antes de comenzar la ejecucion. */
+/* Selector de origen sobre la misma superficie que el panel del grafo. */
 .pagina-christofides .gl-ch-decision {
-    background: #edf7fd;
-    border: 1px solid #7bb7e5;
-    border-radius: 15px;
-    padding: 8px 16px 8px;
-    box-shadow: 0 4px 12px rgba(33, 80, 113, .055);
-    color: #173e5d;
+    padding: 8px 16px;
 }
 
 .pagina-christofides .gl-ch-decision-fila {
@@ -180,30 +175,8 @@
     gap: 10px;
 }
 
-.pagina-christofides .gl-ch-decision-distintivo {
-    display: inline-flex;
-    align-items: center;
-    flex: 0 0 auto;
-    white-space: nowrap;
-    padding: 5px 10px;
-    background: #c4e5f5;
-    border-radius: 7px;
-    font-size: .82rem;
-    font-weight: 760;
-    color: #174666;
-}
-
-.pagina-christofides .gl-ch-decision-seleccion {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 10px;
-    border-left: 1px solid #c5dce8;
-    padding-left: 14px;
-    min-width: 0;
-}
-
 .pagina-christofides .gl-ch-decision-pregunta {
+    margin: 0;
     font-size: .82rem;
     color: #173e5d;
     font-weight: 740;
@@ -219,13 +192,9 @@
 
 .pagina-christofides .gl-ch-decision-opciones label {
     position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     flex: 0 0 29px;
     width: 29px;
     height: 29px;
-    padding: 0;
     margin: 0;
     border: 1px solid #adc6d7;
     border-radius: 50%;
@@ -265,15 +234,9 @@
 
 .pagina-christofides .gl-ch-decision-ayuda {
     margin: 4px 0 0 0;
-    color: #426c88;
+    color: #617386;
     font-size: .73rem;
     line-height: 1.35;
-}
-
-.pagina-christofides .gl-ch-decision-info {
-    color: #2597c6;
-    margin-right: 6px;
-    font-size: .8rem;
 }
 
 .pagina-christofides .gl-ch-tarjeta {
@@ -346,7 +309,7 @@
 }
 
 .pagina-christofides .gl-ch-punto-verde {
-    background: #238a80;
+    background: var(--gl-agm);
 }
 
 .pagina-christofides .gl-ch-punto-ambar {
@@ -409,7 +372,7 @@
 
 .pagina-christofides .gl-ch-progreso-valor {
     height: 100%;
-    background: #238a80;
+    background: var(--gl-agm);
     border-radius: 99px;
     transition: width .20s ease;
 }
@@ -750,11 +713,6 @@
 }
 
 @media (max-width: 880px) {
-    .pagina-christofides .gl-ch-decision-seleccion {
-        border-left: none;
-        padding-left: 0;
-    }
-
     .pagina-christofides .gl-ch-distribucion {
         grid-template-columns: 1fr;
     }
@@ -935,11 +893,13 @@
     color: #365c72;
 }
 
-/* Tres alternativas de matching: una vista previa, no un cambio del modelo. */
+/* Vista previa de emparejamientos. */
 .pagina-christofides .gl-ch-explorador {
     padding-top: 8px;
     margin-top: 14px;
     border-top: 1px solid #e8edf1;
+    max-height: min(440px, 55vh);
+    overflow-y: auto;
 }
 
 .pagina-christofides .gl-ch-explorador.gl-ch-oculto {

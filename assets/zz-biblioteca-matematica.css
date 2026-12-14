@@ -123,8 +123,8 @@
 
 .gl-intro-biblioteca {
     color: #fff;
-    background: #416b86;
-    border: 1px solid #416b86;
+    background: var(--gl-accion);
+    border: 1px solid var(--gl-accion);
     border-radius: 9px;
     padding: 10px 15px;
     font-weight: 650;
@@ -132,8 +132,13 @@
 }
 
 .gl-intro-biblioteca:hover {
-    background: #325873;
-    border-color: #325873;
+    background: var(--gl-accion-hover);
+    border-color: var(--gl-accion-hover);
+}
+
+.gl-intro-biblioteca:active {
+    background: var(--gl-accion-activa);
+    border-color: var(--gl-accion-activa);
 }
 
 .gl-intro-grafo {

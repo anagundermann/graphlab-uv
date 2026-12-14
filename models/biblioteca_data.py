@@ -439,7 +439,7 @@ $$w(C_D)\leq2\,w(C^*).$$""",
         propiedad="La cota de aproximación es 2.",
         demostracion=r"""Sea $T$ un AGM y $C^*$ un ciclo hamiltoniano óptimo.
 Al quitar una arista a $C^*$ queda un árbol generador, así que
-$w(T)\leq w(C^*)$. Al duplicar $T$ todas las aristas tienen grado par y
+$w(T)\leq w(C^*)$. Al duplicar las aristas de $T$, todos los vértices adquieren grado par y
 se obtiene un circuito euleriano de costo $2w(T)$.
 
 Los atajos métricos no aumentan ese costo. Por tanto,

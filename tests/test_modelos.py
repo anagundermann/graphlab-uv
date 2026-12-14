@@ -1,7 +1,9 @@
 """Verificaciones matemáticas sin dependencias gráficas."""
+
 import unittest
 from models.grafo_data import VERTICES, ARISTAS, PESOS
 from models import kruskal, doble_arbol, christofides, comparacion, tsp_optimo
+
 
 class TestModelos(unittest.TestCase):
     def test_grafo_metrico(self):
@@ -30,9 +32,11 @@ class TestModelos(unittest.TestCase):
 
     def test_cotas(self):
         optimo = tsp_optimo.COSTO_OPTIMO
+        self.assertEqual(optimo, 88)
         for d in comparacion.RESULTADOS.values():
             self.assertLessEqual(d["costo_doble"], 2 * optimo)
             self.assertLessEqual(d["costo_christofides"], 1.5 * optimo)
+
 
 if __name__ == "__main__":
     unittest.main()

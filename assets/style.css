@@ -8,7 +8,20 @@
     --gl-amber: #C58A35;
     --gl-line: #dce5ec;
     --gl-surface: #ffffff;
-    --gl-background: #f3f6f9;
+    --gl-background: #F7FAFC;
+    --gl-accion: #4C6E91;
+    --gl-accion-hover: #3F5C79;
+    --gl-accion-activa: #344B63;
+    --gl-accion-deshabilitada: #60747c;
+    --gl-agm: #2A8C78;
+    --gl-arista-normal: #B7C7D3;
+    --gl-nav-activa: #3C515D;
+    --gl-nav-borde: #819AA7;
+    --gl-carbon: #20252b;
+    --gl-carbon-profundo: #1b2025;
+    --gl-carbon-elevado: #2b3239;
+    --gl-carbon-hover: #363f48;
+    --gl-carbon-borde: #424c56;
 }
 
 * {
@@ -22,10 +35,128 @@ body {
     font-family: "Segoe UI", system-ui, Arial, sans-serif;
 }
 
+.gl-origen-opciones > label {
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+}
+
+.gl-origen-letra {
+    display: block;
+    line-height: 1;
+    text-box: trim-both cap alphabetic;
+}
+
+/* Centrar según la altura de la letra, incluyendo sus descendentes. */
+.gl-origen-letra:is([data-vertice="a"], [data-vertice="c"], [data-vertice="e"]) {
+    text-box-edge: ex alphabetic;
+}
+
+.gl-origen-letra[data-vertice="g"] {
+    text-box-edge: ex text;
+}
+
+.gl-origen-letra[data-vertice="j"] {
+    text-box-edge: cap text;
+}
+
+/* Barra vertical del documento. Las zonas internas mantienen su propio estilo. */
+@media not (forced-colors: active) {
+    html {
+        scrollbar-width: auto;
+        scrollbar-color: auto;
+    }
+
+    html::-webkit-scrollbar {
+        width: 3px;
+        background: transparent;
+    }
+
+    html::-webkit-scrollbar-track:vertical,
+    html::-webkit-scrollbar-track-piece:vertical {
+        background: transparent;
+        border: 0;
+        box-shadow: none;
+    }
+
+    html::-webkit-scrollbar-thumb:vertical {
+        background: rgba(100, 110, 120, 0.17);
+        border: 0;
+        border-radius: 999px;
+        box-shadow: none;
+    }
+
+    html::-webkit-scrollbar-thumb:vertical:hover {
+        background: rgba(100, 110, 120, 0.35);
+    }
+
+    html::-webkit-scrollbar-button:vertical {
+        display: none;
+        height: 0;
+    }
+
+    /* Firefox ofrece un ancho delgado nativo en lugar de una medida en px. */
+    @supports not selector(::-webkit-scrollbar) {
+        html {
+            scrollbar-width: thin;
+            scrollbar-color: rgba(100, 110, 120, 0.17) transparent;
+        }
+
+        body {
+            scrollbar-color: auto;
+        }
+    }
+}
+
 .graphlab-app {
     min-height: 100dvh;
     display: flex;
     flex-direction: column;
+}
+
+.graphlab-continuacion {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px 12px;
+    margin-top: 8px;
+    padding-bottom: 3px;
+}
+
+.graphlab-continuacion p {
+    flex: 1 1 14rem;
+    margin: 0;
+    color: #617386;
+    font-size: .78rem;
+}
+
+.graphlab-continuacion-boton {
+    border: 1px solid var(--gl-accion);
+    border-radius: 8px;
+    padding: 8px 13px;
+    color: var(--gl-surface);
+    background: var(--gl-accion);
+    font: inherit;
+    font-size: .80rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.graphlab-continuacion-boton:hover {
+    background: var(--gl-accion-hover);
+    border-color: var(--gl-accion-hover);
+}
+
+.graphlab-continuacion-boton:active {
+    background: var(--gl-accion-activa);
+    border-color: var(--gl-accion-activa);
+}
+
+.graphlab-continuacion-boton:focus-visible,
+.graphlab-contenido .btn-primary:focus-visible {
+    outline: 2px solid var(--gl-accion);
+    outline-offset: 2px;
 }
 
 .graphlab-encabezado {
@@ -114,7 +245,7 @@ body {
 }
 
 .graphlab-nav-boton:focus-visible {
-    outline: 3px solid #9ab8d0;
+    outline: 3px solid var(--gl-nav-borde);
     outline-offset: 2px;
 }
 
@@ -140,23 +271,38 @@ body {
 }
 
 .graphlab-contenido .btn-primary {
-    background: #416b86;
-    border-color: #416b86;
+    --bs-btn-color: var(--gl-surface);
+    --bs-btn-bg: var(--gl-accion);
+    --bs-btn-border-color: var(--gl-accion);
+    --bs-btn-hover-color: var(--gl-surface);
+    --bs-btn-hover-bg: var(--gl-accion-hover);
+    --bs-btn-hover-border-color: var(--gl-accion-hover);
+    --bs-btn-active-color: var(--gl-surface);
+    --bs-btn-active-bg: var(--gl-accion-activa);
+    --bs-btn-active-border-color: var(--gl-accion-activa);
+    --bs-btn-disabled-color: var(--gl-surface);
+    --bs-btn-disabled-bg: var(--gl-accion-deshabilitada);
+    --bs-btn-disabled-border-color: var(--gl-accion-deshabilitada);
+    --bs-btn-disabled-opacity: 1;
+    --bs-btn-focus-shadow-rgb: 76, 110, 145;
 }
 
-.graphlab-contenido .btn-primary:hover {
-    background: #2f5670;
-    border-color: #2f5670;
+.graphlab-contenido .btn-primary:focus-visible {
+    box-shadow: none;
 }
 
-.graphlab-contenido .btn-outline-primary {
-    color: #416b86;
-    border-color: #7fa1b8;
-}
-
-.graphlab-contenido .btn-outline-primary:hover {
-    background: #416b86;
-    color: #fff;
+.graphlab-contenido :is(.btn-outline-primary, .btn-outline-secondary) {
+    --bs-btn-color: var(--gl-accion-hover);
+    --bs-btn-bg: var(--gl-surface);
+    --bs-btn-border-color: var(--gl-nav-borde);
+    --bs-btn-hover-color: var(--gl-accion-hover);
+    --bs-btn-hover-bg: var(--gl-background);
+    --bs-btn-hover-border-color: var(--gl-accion);
+    --bs-btn-active-color: var(--gl-accion-hover);
+    --bs-btn-active-bg: var(--gl-background);
+    --bs-btn-active-border-color: var(--gl-accion);
+    --bs-btn-disabled-bg: var(--gl-surface);
+    --bs-btn-focus-shadow-rgb: 76, 110, 145;
 }
 
 .graphlab-contenido .table {
@@ -217,7 +363,7 @@ body {
 }
 
 /* ==========================================
-   GRAPHLAB UV · PRUEBA DE PALETA HIBRIDA
+   GRAPHLAB UV · PALETA DE SUPERFICIES
    ========================================== */
 
 :root {
@@ -228,20 +374,19 @@ body {
     --gl-teal: #238a80;
     --gl-line: #dce5ec;
     --gl-surface: #ffffff;
-    --gl-background: #eaf0f6;
 }
 
-/* Fondo general gris azulado */
+/* Lienzo común de la aplicación */
 body,
 .graphlab-app {
-    background: #eaf0f6;
+    background: var(--gl-background);
     color: #263445;
 }
 
-/* Encabezado azul noche */
+/* Encabezado oscuro */
 .graphlab-encabezado {
-    background: #10263e;
-    border-bottom: 1px solid #2d4b64;
+    background: var(--gl-carbon);
+    border-bottom: 1px solid var(--gl-carbon-borde);
 }
 
 .graphlab-titulo {
@@ -254,8 +399,8 @@ body,
 
 /* Navegacion oscura */
 .graphlab-navegacion {
-    background: #10263e;
-    border-bottom: 1px solid #2d4b64;
+    background: var(--gl-carbon);
+    border-bottom: 1px solid var(--gl-carbon-borde);
 }
 
 .graphlab-nav-boton {
@@ -263,15 +408,15 @@ body,
 }
 
 .graphlab-nav-boton:hover {
-    background: #1c3a55;
+    background: var(--gl-carbon-hover);
     color: #ffffff;
 }
 
-.graphlab-nav-boton.activo {
-    background: #295576;
+.graphlab-navegacion > .graphlab-nav-boton.activo {
+    background: var(--gl-nav-activa);
     color: #ffffff;
-    border-color: #71aaca;
-    box-shadow: inset 0 -2px 0 #8dcbe8;
+    border-color: var(--gl-nav-borde);
+    box-shadow: inset 0 -1px 0 rgb(129 154 167 / .45);
 }
 
 /* Contenido claro */
@@ -285,20 +430,58 @@ body,
     border-color: #dce5ec !important;
 }
 
-/* Footer azul noche */
+/* Pie de página oscuro */
 .graphlab-pie {
-    background: #10263e;
+    background: var(--gl-carbon);
     color: #bfd1df;
-    border-top: 1px solid #2d4b64;
+    border-top: 1px solid var(--gl-carbon-borde);
 }
 
 /* ==========================================
    GRAPHLAB UV · BIBLIOTECA A LA DERECHA
    ========================================== */
 
-.graphlab-navegacion>.graphlab-nav-boton:last-child {
+/* Crear grafo y Biblioteca quedan juntos a la derecha de la navegacion. */
+.graphlab-navegacion>.graphlab-nav-boton.graphlab-nav-crear-grafo {
     margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
     white-space: nowrap;
+    border-width: 1px;
+    font-weight: 700;
+}
+
+.graphlab-navegacion>.graphlab-nav-boton.graphlab-nav-crear-grafo:not(.activo) {
+    background: var(--gl-accion);
+    border-color: var(--gl-nav-borde);
+    color: #ffffff;
+}
+
+.graphlab-navegacion>.graphlab-nav-boton.graphlab-nav-crear-grafo:not(.activo):hover {
+    background: var(--gl-accion-hover);
+}
+
+.graphlab-navegacion>.graphlab-nav-boton.graphlab-nav-crear-grafo:not(.activo):active {
+    background: var(--gl-accion-activa);
+}
+
+.graphlab-nav-icono {
+    font-size: 1.06rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.graphlab-navegacion>.graphlab-nav-boton:last-child {
+    margin-left: 0;
+    white-space: nowrap;
+}
+
+@media (max-width: 780px) {
+    .graphlab-navegacion>.graphlab-nav-boton.graphlab-nav-crear-grafo {
+        margin-left: 0;
+    }
 }
 
 /* ==========================================

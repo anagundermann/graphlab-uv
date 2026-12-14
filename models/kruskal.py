@@ -1,11 +1,27 @@
 """Capa matematica pura de kruskal. Sin componentes Dash."""
 
-from models.grafo_data import VERTICES, POSICIONES, ARISTAS
+from models.contrato_grafo import validar_grafo
+from models.grafo_data import VERTICES, ARISTAS
 
-def calcular_pasos():
 
-    padre = {v: v for v in VERTICES}
-    tamano = {v: 1 for v in VERTICES}
+def ordenar_aristas(aristas):
+    """Orden por peso, con desempate lexicográfico por extremos."""
+    return sorted(aristas, key=lambda a: (a[2], a[0], a[1]))
+
+
+def calcular_pasos(grafo=None):
+    """Kruskal determinista para el ejemplo original o un grafo recibido.
+
+    El orden lexicografico resuelve empates de peso de manera reproducible.
+    El algoritmo no modifica los datos de entrada.
+    """
+    if grafo is None:
+        grafo = {"vertices": VERTICES, "aristas": ARISTAS}
+    validar_grafo(grafo)
+    vertices, aristas = grafo["vertices"], grafo["aristas"]
+
+    padre = {v: v for v in vertices}
+    tamano = {v: 1 for v in vertices}
 
     # Buscar representante de una componente
     def encontrar(v):
@@ -37,7 +53,7 @@ def calcular_pasos():
 
         grupos = {}
 
-        for v in VERTICES:
+        for v in vertices:
             raiz = encontrar(v)
             grupos.setdefault(raiz, []).append(v)
 
@@ -52,7 +68,7 @@ def calcular_pasos():
             "aceptadas": 0,
             "componentes": componentes(),
             "mensaje": (
-                "Estado inicial: los siete vértices son "
+                f"Estado inicial: los {len(vertices)} vértices son "
                 "componentes separadas. Kruskal examinará "
                 "las aristas por peso creciente."
             ),
@@ -64,7 +80,7 @@ def calcular_pasos():
     aceptadas = 0
 
     # Ordenar aristas por peso creciente
-    aristas_ordenadas = sorted(ARISTAS, key=lambda a: (a[2], a[0], a[1]))
+    aristas_ordenadas = ordenar_aristas(aristas)
 
     for u, v, peso in aristas_ordenadas:
         arista_id = f"{u}-{v}"
@@ -94,6 +110,7 @@ def calcular_pasos():
             {
                 "estados": estados.copy(),
                 "actual": arista_id,
+                "arista": (u, v, peso),
                 "peso_total": peso_total,
                 "aceptadas": aceptadas,
                 "componentes": componentes(),
@@ -102,11 +119,11 @@ def calcular_pasos():
         )
 
         # Terminar con |V| - 1 aristas
-        if aceptadas == len(VERTICES) - 1:
+        if aceptadas == len(vertices) - 1:
             break
 
-    if aceptadas != len(VERTICES) - 1:
-        raise ValueError("El grafo debe ser conexo.")
+    if aceptadas != len(vertices) - 1:
+        raise ValueError("El grafo está desconectado y no existe un AGM.")
 
     return pasos
 
@@ -115,11 +132,9 @@ PASOS = calcular_pasos()
 
 ULTIMO_PASO = len(PASOS) - 1
 
-ARISTAS_ORDENADAS = sorted(ARISTAS, key=lambda a: (a[2], a[0], a[1]))
+ARISTAS_ORDENADAS = ordenar_aristas(ARISTAS)
 
 
 # ==========================================
 # 3. CONSTRUIR EL GRAFO PARA CYTOSCAPE
 # ==========================================
-
-

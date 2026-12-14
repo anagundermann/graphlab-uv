@@ -99,13 +99,9 @@
 
 .pagina-comparacion .gl-cm-origen-opciones label {
     position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     flex: 0 0 29px;
     width: 29px;
     height: 29px;
-    padding: 0;
     margin: 0;
     border: 1px solid #adc6d7;
     border-radius: 50%;
@@ -429,6 +425,11 @@
 .pagina-comparacion .gl-cm-conclusion .gl-cm-observacion-fuerte {
     font-weight: 700;
     color: #294a61;
+}
+
+/* Solo se acentua cuando un algoritmo iguala el optimo exacto. */
+.pagina-comparacion .gl-cm-conclusion .gl-cm-observacion-optima {
+    color: #237467;
 }
 
 .pagina-comparacion .gl-cm-conclusion .gl-cm-aclaracion {
